@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { getParticipantsWithRosters } from "@/app/actions/bidang";
 import { ParticipantTeam } from "@/types/tournament";
 import { LIQUIPEDIA_PARTICIPANTS } from "@/lib/mock-data";
@@ -15,6 +15,9 @@ import {
   FolderOpen,
   FolderClosed,
   Database,
+  Building2,
+  Users2,
+  Trophy,
 } from "lucide-react";
 
 export const ParticipantsView: React.FC = () => {
@@ -73,6 +76,65 @@ export const ParticipantsView: React.FC = () => {
     return team.name.toLowerCase().includes(q) || team.shortName.toLowerCase().includes(q);
   });
 
+  // Comprehensive registration statistics
+  const summaryStats = useMemo(() => {
+    let registeredBidangCount = 0;
+    let totalAthletes = 0;
+    let gandaTeamsCount = 0;
+    let gandaAthletesCount = 0;
+    let singlePutraCount = 0;
+    let singlePutriCount = 0;
+
+    participants.forEach((team) => {
+      let teamHasRegistered = false;
+
+      team.slots.forEach((s) => {
+        if (!s.playerName || s.playerName.includes("Belum Didaftarkan") || s.playerName.includes("TBD")) {
+          return;
+        }
+
+        const isGanda = s.category === "Ganda Putra" || s.category.includes("Ganda");
+        const isSinglePutra = s.category === "Single Putra";
+        const isSinglePutri = s.category === "Single Putri";
+
+        if (isGanda) {
+          teamHasRegistered = true;
+          gandaTeamsCount++;
+          const athletesInPair = s.playerName
+            .split("&")
+            .map((p) => p.trim())
+            .filter((p) => p && !p.includes("TBD") && !p.includes("Belum Didaftarkan"));
+          const count = athletesInPair.length > 0 ? athletesInPair.length : 1;
+          gandaAthletesCount += count;
+          totalAthletes += count;
+        } else if (isSinglePutra) {
+          teamHasRegistered = true;
+          singlePutraCount++;
+          totalAthletes++;
+        } else if (isSinglePutri) {
+          teamHasRegistered = true;
+          singlePutriCount++;
+          totalAthletes++;
+        }
+      });
+
+      if (team.status === "host" || teamHasRegistered) {
+        registeredBidangCount++;
+      }
+    });
+
+    return {
+      totalBidang: participants.length,
+      registeredBidang: registeredBidangCount,
+      unregisteredBidang: Math.max(0, participants.length - registeredBidangCount),
+      totalAthletes,
+      gandaTeams: gandaTeamsCount,
+      gandaAthletes: gandaAthletesCount,
+      singlePutra: singlePutraCount,
+      singlePutri: singlePutriCount,
+    };
+  }, [participants]);
+
   return (
     <div className="space-y-6 w-full min-w-0 max-w-full">
       {/* Section Header */}
@@ -97,34 +159,184 @@ export const ParticipantsView: React.FC = () => {
             Daftar tim perwakilan antar bidang di lingkungan kerja Ganesha Operation Pusat
           </p>
         </div>
+      </div>
 
-        {/* Search Input & Action Buttons */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
-          <div className="relative w-full sm:w-72">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Cari nama bidang..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 text-xs rounded-xl bg-white border border-slate-200 shadow-2xs focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 font-medium"
-            />
+      {/* 5 Rangkuman Statistik Pendaftaran */}
+      {isLoading ? (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div
+              key={i}
+              className="p-4 sm:p-5 rounded-2xl border border-slate-200/90 bg-white shadow-2xs space-y-3 animate-pulse"
+            >
+              <div className="flex items-center justify-between">
+                <div className="h-3 w-20 bg-slate-200 rounded" />
+                <div className="w-8 h-8 rounded-xl bg-slate-100" />
+              </div>
+              <div className="space-y-1">
+                <div className="h-7 w-16 bg-slate-200 rounded" />
+                <div className="h-3 w-24 bg-slate-100 rounded" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+          {/* Card 1: Bidang Mendaftar */}
+          <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs space-y-2 flex flex-col justify-between hover:border-slate-300 transition-colors">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-slate-500">
+                Bidang Mendaftar
+              </span>
+              <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+                <Building2 className="w-4 h-4" />
+              </div>
+            </div>
+            <div>
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                  {summaryStats.registeredBidang}
+                </span>
+                <span className="text-xs sm:text-sm font-bold text-slate-400">
+                  / {summaryStats.totalBidang}
+                </span>
+              </div>
+              <p className="text-[11px] font-semibold text-emerald-600 mt-0.5">
+                {summaryStats.unregisteredBidang === 0
+                  ? "Semua Bidang Terdaftar"
+                  : `${summaryStats.unregisteredBidang} Bidang Belum Daftar`}
+              </p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={expandAll}
-              className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors whitespace-nowrap text-center"
-            >
-              Buka Semua
-            </button>
-            <button
-              onClick={collapseAll}
-              className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors whitespace-nowrap text-center"
-            >
-              Tutup Semua
-            </button>
+          {/* Card 2: Total Jumlah Atlet */}
+          <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs space-y-2 flex flex-col justify-between hover:border-slate-300 transition-colors">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-slate-500">
+                Total Atlet
+              </span>
+              <div className="w-8 h-8 rounded-xl bg-red-50 text-red-600 flex items-center justify-center font-bold">
+                <Users className="w-4 h-4" />
+              </div>
+            </div>
+            <div>
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                  {summaryStats.totalAthletes}
+                </span>
+                <span className="text-xs sm:text-sm font-bold text-slate-500">
+                  Atlet
+                </span>
+              </div>
+              <p className="text-[11px] font-medium text-slate-500 mt-0.5">
+                Seluruh Kategori Lomba
+              </p>
+            </div>
           </div>
+
+          {/* Card 3: Ganda (Campuran/Bebas) */}
+          <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs space-y-2 flex flex-col justify-between hover:border-slate-300 transition-colors">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-slate-500">
+                Ganda (Campuran)
+              </span>
+              <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+                <Users2 className="w-4 h-4" />
+              </div>
+            </div>
+            <div>
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-2xl sm:text-3xl font-black text-blue-900 tracking-tight">
+                  {summaryStats.gandaTeams}
+                </span>
+                <span className="text-xs sm:text-sm font-bold text-blue-700">
+                  Tim
+                </span>
+              </div>
+              <p className="text-[11px] font-medium text-slate-500 mt-0.5">
+                {summaryStats.gandaAthletes} Atlet Ganda
+              </p>
+            </div>
+          </div>
+
+          {/* Card 4: Single Putra */}
+          <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs space-y-2 flex flex-col justify-between hover:border-slate-300 transition-colors">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-slate-500">
+                Single Putra
+              </span>
+              <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
+                <User className="w-4 h-4" />
+              </div>
+            </div>
+            <div>
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-2xl sm:text-3xl font-black text-amber-900 tracking-tight">
+                  {summaryStats.singlePutra}
+                </span>
+                <span className="text-xs sm:text-sm font-bold text-amber-700">
+                  Atlet
+                </span>
+              </div>
+              <p className="text-[11px] font-medium text-slate-500 mt-0.5">
+                Kategori Single Putra
+              </p>
+            </div>
+          </div>
+
+          {/* Card 5: Single Putri */}
+          <div className="col-span-2 sm:col-span-1 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs space-y-2 flex flex-col justify-between hover:border-slate-300 transition-colors">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-slate-500">
+                Single Putri
+              </span>
+              <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center font-bold">
+                <Sparkles className="w-4 h-4" />
+              </div>
+            </div>
+            <div>
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-2xl sm:text-3xl font-black text-rose-900 tracking-tight">
+                  {summaryStats.singlePutri}
+                </span>
+                <span className="text-xs sm:text-sm font-bold text-rose-700">
+                  Atlet
+                </span>
+              </div>
+              <p className="text-[11px] font-medium text-slate-500 mt-0.5">
+                Kategori Single Putri
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Search Input & Action Buttons */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
+        <div className="relative w-full sm:w-80">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+          <input
+            type="text"
+            placeholder="Cari nama bidang..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-10 pr-4 py-2.5 text-xs rounded-xl bg-white border border-slate-200 shadow-2xs focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 font-medium"
+          />
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={expandAll}
+            className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors border border-slate-200 shadow-2xs whitespace-nowrap text-center"
+          >
+            Buka Semua
+          </button>
+          <button
+            onClick={collapseAll}
+            className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors border border-slate-200 shadow-2xs whitespace-nowrap text-center"
+          >
+            Tutup Semua
+          </button>
         </div>
       </div>
 
