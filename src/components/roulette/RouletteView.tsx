@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { getParticipantsWithRosters } from "@/app/actions/bidang";
-import { saveGroupStageDraw, getGroupStageDraws } from "@/app/actions/groupStage";
+import { saveGroupStageDraw, getGroupStageDraws, resetGroupStageDraw } from "@/app/actions/groupStage";
 import { ParticipantTeam, GroupStageData, GroupTeamStanding } from "@/types/tournament";
 import { STORAGE_KEY_ROULETTE } from "@/components/liquipedia/GroupStageView";
 import {
@@ -657,7 +657,12 @@ export const RouletteView: React.FC = () => {
   };
 
   // Reset wheel and groups to initial registered participants
-  const handleResetAll = () => {
+  const handleResetAll = async () => {
+    const confirmReset = window.confirm(
+      "Apakah Anda yakin ingin MERESET RODA & PEMBAGIAN GRUP?\n\nSemua peserta akan dikembalikan ke dalam roda putar dan pembagian Grup A, B, C, D di server akan dikosongkan."
+    );
+    if (!confirmReset) return;
+
     const original = extractRegisteredEntries(selectedCategory, participants);
     setEntries(original);
     setGroupAssignments({ A: [], B: [], C: [], D: [] });
@@ -666,8 +671,13 @@ export const RouletteView: React.FC = () => {
         localStorage.removeItem(`${STORAGE_KEY_ROULETTE}${selectedCategory}`);
       } catch (e) {}
     }
-    setSaveSuccessMsg("Roda dan grup berhasil di-reset ke kondisi awal.");
-    setTimeout(() => setSaveSuccessMsg(""), 3000);
+
+    try {
+      await resetGroupStageDraw(selectedCategory);
+    } catch (e) {}
+
+    setSaveSuccessMsg("Roda dan pembagian grup berhasil di-reset ke kondisi awal (kosong).");
+    setTimeout(() => setSaveSuccessMsg(""), 3500);
   };
 
   // Quick Auto-Draw: Distribute all remaining entries evenly into Grup A, B, C, D

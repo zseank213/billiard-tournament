@@ -22,6 +22,7 @@ import {
   ArrowRight,
   Clock,
   Layers,
+  RotateCcw,
 } from "lucide-react";
 import { GroupStageData, GroupMatchItem, SingleEliminationBracket, BracketMatchNode } from "@/types/tournament";
 import { getGroupStageDraws, saveGroupStageDraw } from "@/app/actions/groupStage";
@@ -256,6 +257,99 @@ export const LiveReportDashboard: React.FC = () => {
     }
   };
 
+  // Reset current group scores to 0 - 0
+  const handleResetCurrentGroupScores = async () => {
+    if (!currentGroup) return;
+    const confirmReset = window.confirm(
+      `Apakah Anda yakin ingin MERESET SEMUA SKOR pada ${currentGroup.groupName} kembali ke 0 - 0?\n\nSemua riwayat skor, selisih bola, dan klasemen di grup ini akan dihitung ulang menjadi 0.`
+    );
+    if (!confirmReset) return;
+
+    setIsSavingGroup(true);
+    try {
+      const resetMatches = currentGroup.matches.map((m) => ({
+        ...m,
+        score1: 0,
+        score2: 0,
+        ballDiff: 0,
+        status: "upcoming" as const,
+        winner: undefined,
+      }));
+
+      const newGroupObj: GroupStageData = {
+        ...currentGroup,
+        matches: resetMatches,
+      };
+
+      const recalcGroup = recalculateGroupStandings(newGroupObj);
+
+      const newCategoryGroups = currentCategoryGroups.map((g) =>
+        g.groupId === currentGroup.groupId ? recalcGroup : g
+      );
+
+      setAllGroupsData((prev) => ({
+        ...prev,
+        [selectedCategory]: newCategoryGroups,
+      }));
+
+      const res = await saveGroupStageDraw(selectedCategory, newCategoryGroups);
+      if (res.success) {
+        setGroupSuccessMsg(`Semua skor & klasemen ${currentGroup.groupName} berhasil di-reset ke 0 - 0!`);
+        setTimeout(() => setGroupSuccessMsg(""), 4000);
+      } else {
+        setGroupErrorMsg("Gagal menyimpan reset ke server.");
+      }
+    } catch (e: any) {
+      setGroupErrorMsg(e?.message || "Terjadi kesalahan saat mereset.");
+    } finally {
+      setIsSavingGroup(false);
+    }
+  };
+
+  // Reset ALL groups in this category to 0 - 0
+  const handleResetAllGroupsScores = async () => {
+    const confirmReset = window.confirm(
+      `Apakah Anda yakin ingin MERESET SELURUH SKOR (Grup A, B, C, D) pada kategori ini kembali ke 0 - 0?\n\nKlasemen seluruh grup akan kembali bersih dari awal.`
+    );
+    if (!confirmReset) return;
+
+    setIsSavingGroup(true);
+    try {
+      const newCategoryGroups = currentCategoryGroups.map((group) => {
+        const resetMatches = group.matches.map((m) => ({
+          ...m,
+          score1: 0,
+          score2: 0,
+          ballDiff: 0,
+          status: "upcoming" as const,
+          winner: undefined,
+        }));
+        const newGroupObj: GroupStageData = {
+          ...group,
+          matches: resetMatches,
+        };
+        return recalculateGroupStandings(newGroupObj);
+      });
+
+      setAllGroupsData((prev) => ({
+        ...prev,
+        [selectedCategory]: newCategoryGroups,
+      }));
+
+      const res = await saveGroupStageDraw(selectedCategory, newCategoryGroups);
+      if (res.success) {
+        setGroupSuccessMsg(`Seluruh skor Grup A, B, C, D kategori ${selectedCategory} berhasil di-reset ke 0 - 0!`);
+        setTimeout(() => setGroupSuccessMsg(""), 4000);
+      } else {
+        setGroupErrorMsg("Gagal menyimpan reset ke server.");
+      }
+    } catch (e: any) {
+      setGroupErrorMsg(e?.message || "Terjadi kesalahan saat mereset.");
+    } finally {
+      setIsSavingGroup(false);
+    }
+  };
+
   // ==========================================
   // PLAYOFFS LOGIC
   // ==========================================
@@ -383,6 +477,56 @@ export const LiveReportDashboard: React.FC = () => {
       }
     } catch (err: any) {
       setPlayoffErrorMsg(err?.message || "Gagal menarik data dari babak grup.");
+    } finally {
+      setIsSavingPlayoff(false);
+    }
+  };
+
+  const handleResetPlayoffsScores = async () => {
+    const confirmReset = window.confirm(
+      "Apakah Anda yakin ingin MERESET SEMUA SKOR BABAK PLAYOFF kembali ke 0?\n\nSkor pertandingan Perempat Final, Semifinal, dan Grand Final akan kembali ke 0 dan status upcoming."
+    );
+    if (!confirmReset) return;
+
+    setIsSavingPlayoff(true);
+    setPlayoffSuccessMsg("");
+    setPlayoffErrorMsg("");
+
+    try {
+      const resetSlot = (slot: any) => ({
+        ...slot,
+        score: 0,
+        isWinner: false,
+      });
+
+      const resetNode = (node: BracketMatchNode): BracketMatchNode => ({
+        ...node,
+        status: "upcoming",
+        team1: resetSlot(node.team1),
+        team2: resetSlot(node.team2),
+      });
+
+      const resetBracket: SingleEliminationBracket = {
+        quarterfinals: currentPlayoffBracket.quarterfinals.map(resetNode),
+        semifinals: currentPlayoffBracket.semifinals.map(resetNode),
+        bronzeMatch: resetNode(currentPlayoffBracket.bronzeMatch),
+        grandFinal: resetNode(currentPlayoffBracket.grandFinal),
+      };
+
+      setAllPlayoffsData((prev) => ({
+        ...prev,
+        [selectedCategory]: resetBracket,
+      }));
+
+      const res = await savePlayoffsData(selectedCategory, resetBracket);
+      if (res.success) {
+        setPlayoffSuccessMsg("Seluruh skor Playoff berhasil di-reset kembali ke 0!");
+        setTimeout(() => setPlayoffSuccessMsg(""), 4000);
+      } else {
+        setPlayoffErrorMsg(res.message || "Gagal menyimpan reset playoff.");
+      }
+    } catch (e: any) {
+      setPlayoffErrorMsg(e?.message || "Terjadi kesalahan saat mereset playoff.");
     } finally {
       setIsSavingPlayoff(false);
     }
@@ -709,18 +853,31 @@ export const LiveReportDashboard: React.FC = () => {
                     </p>
                   </div>
 
-                  <button
-                    onClick={handleSaveCurrentGroup}
-                    disabled={isSavingGroup}
-                    className="px-4 py-2.5 bg-red-600 hover:bg-red-700 active:scale-95 text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all shadow-md shadow-red-600/20 flex items-center gap-1.5 shrink-0"
-                  >
-                    {isSavingGroup ? (
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Save className="w-3.5 h-3.5" />
-                    )}
-                    <span>Simpan Klasemen &amp; Skor</span>
-                  </button>
+                  <div className="flex items-center gap-2 flex-wrap shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleResetCurrentGroupScores}
+                      disabled={isSavingGroup}
+                      className="px-3.5 py-2.5 bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 text-xs font-bold rounded-xl transition-all border border-slate-200 hover:border-rose-300 flex items-center gap-1.5"
+                      title="Reset semua skor match di grup ini ke 0"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-slate-500 hover:text-rose-600" />
+                      <span>Reset Skor Grup (0 - 0)</span>
+                    </button>
+
+                    <button
+                      onClick={handleSaveCurrentGroup}
+                      disabled={isSavingGroup}
+                      className="px-4 py-2.5 bg-red-600 hover:bg-red-700 active:scale-95 text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all shadow-md shadow-red-600/20 flex items-center gap-1.5 shrink-0"
+                    >
+                      {isSavingGroup ? (
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Save className="w-3.5 h-3.5" />
+                      )}
+                      <span>Simpan Klasemen &amp; Skor</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex items-start sm:items-center gap-2.5 p-3.5 bg-blue-50/90 border border-blue-200 rounded-2xl text-xs text-blue-900">
@@ -939,6 +1096,17 @@ export const LiveReportDashboard: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={handleResetPlayoffsScores}
+                disabled={isSavingPlayoff}
+                className="px-3.5 py-2.5 bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 text-xs font-bold rounded-xl transition-all border border-slate-200 hover:border-rose-300 flex items-center gap-1.5"
+                title="Reset semua skor babak playoff kembali ke 0"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-slate-500 hover:text-rose-600" />
+                <span>Reset Skor Playoff (0)</span>
+              </button>
+
               <button
                 onClick={handlePullFromGroupStage}
                 disabled={isSavingPlayoff}

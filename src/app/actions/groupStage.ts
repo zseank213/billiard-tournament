@@ -189,3 +189,45 @@ export async function updateGroupMatchScore(
   };
 }
 
+/**
+ * Reset group stage draw from Supabase (delete tournament_draws row for this category)
+ */
+export async function resetGroupStageDraw(categoryKey: string): Promise<{
+  success: boolean;
+  message: string;
+}> {
+  if (!isSupabaseConfigured() || !supabase) {
+    return {
+      success: false,
+      message: "Koneksi Supabase belum terkonfigurasi.",
+    };
+  }
+
+  try {
+    const cleanKey = categoryKey.trim().toLowerCase();
+    const { error } = await supabase
+      .from("tournament_draws")
+      .delete()
+      .eq("category", cleanKey);
+
+    if (error) {
+      return { success: false, message: `Gagal mereset: ${error.message}` };
+    }
+
+    // Optional: also clean group_standings for this category
+    try {
+      await supabase.from("group_standings").delete().eq("category", cleanKey);
+    } catch (e) {}
+
+    return {
+      success: true,
+      message: `Hasil pembagian grup kategori ${categoryKey} berhasil di-reset ke kondisi awal (kosong/TBD).`,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err?.message || "Terjadi kesalahan saat mereset.",
+    };
+  }
+}
+
