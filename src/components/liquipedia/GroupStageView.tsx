@@ -67,8 +67,8 @@ export const GroupStageView: React.FC = () => {
         if (!isMounted) return;
         const restored: Record<string, GroupStageData[]> = { ...(res.draws || {}) };
 
-        // Fallback to localStorage if any category not yet on server
-        if (typeof window !== "undefined") {
+        // Only fallback to localStorage if Supabase is offline / not configured
+        if (!res.isLiveSupabase && typeof window !== "undefined") {
           categories.forEach((cat) => {
             if (!restored[cat.id]) {
               try {
@@ -82,6 +82,16 @@ export const GroupStageView: React.FC = () => {
               } catch (e) {
                 console.warn("Failed reading saved draw from localStorage:", e);
               }
+            }
+          });
+        } else if (res.isLiveSupabase && typeof window !== "undefined") {
+          // When connected to live Supabase, server is the single source of truth.
+          // Clear any local cache for categories that are empty on server (e.g. after a reset/delete)
+          categories.forEach((cat) => {
+            if (!restored[cat.id]) {
+              try {
+                localStorage.removeItem(`${STORAGE_KEY_ROULETTE}${cat.id}`);
+              } catch (e) {}
             }
           });
         }

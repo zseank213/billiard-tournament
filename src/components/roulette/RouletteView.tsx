@@ -281,10 +281,14 @@ export const RouletteView: React.FC = () => {
       const serverDraw = res.draws?.[selectedCategory];
 
       let targetData = serverDraw;
-      if (!targetData && typeof window !== "undefined") {
+      if (!res.isLiveSupabase && !targetData && typeof window !== "undefined") {
         try {
           const saved = localStorage.getItem(`${STORAGE_KEY_ROULETTE}${selectedCategory}`);
           if (saved) targetData = JSON.parse(saved) as GroupStageData[];
+        } catch (e) {}
+      } else if (res.isLiveSupabase && !targetData && typeof window !== "undefined") {
+        try {
+          localStorage.removeItem(`${STORAGE_KEY_ROULETTE}${selectedCategory}`);
         } catch (e) {}
       }
 
