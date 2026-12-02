@@ -1,7 +1,73 @@
 import { GroupStageData, SingleEliminationBracket } from "@/types/tournament";
 
+export type GroupLetter = "A" | "B" | "C" | "D";
+
 /**
- * Recalculate standings for a group based on its 10 head-to-head matches
+ * Categories that use 2 Groups (A & B) -> Top 2 directly to Semifinal (4 Besar)
+ */
+export function isTwoGroupCategory(categoryKey: string): boolean {
+  const clean = (categoryKey || "").toLowerCase().trim();
+  return clean === "single-putri" || clean === "single putri";
+}
+
+/**
+ * Get active group letters for a category:
+ * - single-putri: ["A", "B"] (2 Grup -> Semifinal 4 Besar)
+ * - ganda-putra & single-putra: ["A", "B", "C", "D"] (4 Grup -> Quarterfinal 8 Besar)
+ */
+export function getCategoryGroupLetters(categoryKey: string): GroupLetter[] {
+  return isTwoGroupCategory(categoryKey) ? ["A", "B"] : ["A", "B", "C", "D"];
+}
+
+/**
+ * Generate evenly-spaced Round-Robin match pairs using the circle method (Berger table)
+ * Works cleanly for any group size (e.g., 2, 3, 4, 5, 6+ participants).
+ */
+export function generateRoundRobinPairs(teamCount: number): [number, number][] {
+  if (teamCount < 2) return [];
+  if (teamCount === 5) {
+    return [
+      [0, 1],
+      [2, 3],
+      [0, 2],
+      [1, 4],
+      [0, 3],
+      [2, 4],
+      [0, 4],
+      [1, 3],
+      [1, 2],
+      [3, 4],
+    ];
+  }
+
+  const players: (number | null)[] = Array.from({ length: teamCount }, (_, i) => i);
+  if (players.length % 2 !== 0) {
+    players.push(null); // bye slot for odd team count
+  }
+
+  const n = players.length;
+  const totalRounds = n - 1;
+  const half = n / 2;
+  const pairs: [number, number][] = [];
+
+  for (let round = 0; round < totalRounds; round++) {
+    for (let i = 0; i < half; i++) {
+      const p1 = players[i];
+      const p2 = players[n - 1 - i];
+      if (p1 !== null && p2 !== null) {
+        pairs.push(p1 < p2 ? [p1, p2] : [p2, p1]);
+      }
+    }
+    // Rotate all players except index 0
+    const last = players.pop()!;
+    players.splice(1, 0, last);
+  }
+
+  return pairs;
+}
+
+/**
+ * Recalculate standings for a group based on its head-to-head matches
  */
 export function recalculateGroupStandings(group: GroupStageData): GroupStageData {
   const standingsMap: Record<
@@ -160,87 +226,160 @@ export function syncPlayoffBracketWithGroups(
   const t1D = getRankTeam("D", 1);
   const t2D = getRankTeam("D", 2);
 
-  // QF 1: 1A vs 2B
-  if (bracket.quarterfinals && bracket.quarterfinals[0]) {
-    if (t1A) {
-      bracket.quarterfinals[0].team1 = {
-        ...bracket.quarterfinals[0].team1,
-        name: t1A.teamName,
-        shortName: t1A.shortName || "1A",
-        playerName: t1A.playerName,
-        seed: 1,
-      };
-    }
-    if (t2B) {
-      bracket.quarterfinals[0].team2 = {
-        ...bracket.quarterfinals[0].team2,
-        name: t2B.teamName,
-        shortName: t2B.shortName || "2B",
-        playerName: t2B.playerName,
-      };
-    }
-  }
+  const isTwoGroupMode =
+    groups.length === 2 || !bracket.quarterfinals || bracket.quarterfinals.length === 0;
 
-  // QF 2: 1C vs 2D
-  if (bracket.quarterfinals && bracket.quarterfinals[1]) {
-    if (t1C) {
-      bracket.quarterfinals[1].team1 = {
-        ...bracket.quarterfinals[1].team1,
-        name: t1C.teamName,
-        shortName: t1C.shortName || "1C",
-        playerName: t1C.playerName,
-        seed: 1,
-      };
-    }
-    if (t2D) {
-      bracket.quarterfinals[1].team2 = {
-        ...bracket.quarterfinals[1].team2,
-        name: t2D.teamName,
-        shortName: t2D.shortName || "2D",
-        playerName: t2D.playerName,
-      };
-    }
-  }
+  if (isTwoGroupMode) {
+    // 2-Group format (e.g. Single Putri): Top 2 from Grup A & B go directly to Semifinals!
+    // SF 1: Juara Grup A (1A) vs Runner-up Grup B (2B)
+    // SF 2: Juara Grup B (1B) vs Runner-up Grup A (2A)
+    bracket.quarterfinals = [];
 
-  // QF 3: 1B vs 2A
-  if (bracket.quarterfinals && bracket.quarterfinals[2]) {
-    if (t1B) {
-      bracket.quarterfinals[2].team1 = {
-        ...bracket.quarterfinals[2].team1,
-        name: t1B.teamName,
-        shortName: t1B.shortName || "1B",
-        playerName: t1B.playerName,
-        seed: 1,
-      };
+    if (bracket.semifinals && bracket.semifinals[0]) {
+      if (t1A) {
+        bracket.semifinals[0].team1 = {
+          ...bracket.semifinals[0].team1,
+          name: t1A.teamName,
+          shortName: t1A.shortName || "1A",
+          playerName: t1A.playerName,
+          seed: 1,
+        };
+      } else if (bracket.semifinals[0].team1.name.includes("Pemenang QF")) {
+        bracket.semifinals[0].team1 = {
+          ...bracket.semifinals[0].team1,
+          name: "Juara Grup A",
+          shortName: "1A",
+          seed: 1,
+        };
+      }
+      if (t2B) {
+        bracket.semifinals[0].team2 = {
+          ...bracket.semifinals[0].team2,
+          name: t2B.teamName,
+          shortName: t2B.shortName || "2B",
+          playerName: t2B.playerName,
+        };
+      } else if (bracket.semifinals[0].team2.name.includes("Pemenang QF")) {
+        bracket.semifinals[0].team2 = {
+          ...bracket.semifinals[0].team2,
+          name: "Runner-up Grup B",
+          shortName: "2B",
+        };
+      }
     }
-    if (t2A) {
-      bracket.quarterfinals[2].team2 = {
-        ...bracket.quarterfinals[2].team2,
-        name: t2A.teamName,
-        shortName: t2A.shortName || "2A",
-        playerName: t2A.playerName,
-      };
-    }
-  }
 
-  // QF 4: 1D vs 2C
-  if (bracket.quarterfinals && bracket.quarterfinals[3]) {
-    if (t1D) {
-      bracket.quarterfinals[3].team1 = {
-        ...bracket.quarterfinals[3].team1,
-        name: t1D.teamName,
-        shortName: t1D.shortName || "1D",
-        playerName: t1D.playerName,
-        seed: 1,
-      };
+    if (bracket.semifinals && bracket.semifinals[1]) {
+      if (t1B) {
+        bracket.semifinals[1].team1 = {
+          ...bracket.semifinals[1].team1,
+          name: t1B.teamName,
+          shortName: t1B.shortName || "1B",
+          playerName: t1B.playerName,
+          seed: 1,
+        };
+      } else if (bracket.semifinals[1].team1.name.includes("Pemenang QF")) {
+        bracket.semifinals[1].team1 = {
+          ...bracket.semifinals[1].team1,
+          name: "Juara Grup B",
+          shortName: "1B",
+          seed: 1,
+        };
+      }
+      if (t2A) {
+        bracket.semifinals[1].team2 = {
+          ...bracket.semifinals[1].team2,
+          name: t2A.teamName,
+          shortName: t2A.shortName || "2A",
+          playerName: t2A.playerName,
+        };
+      } else if (bracket.semifinals[1].team2.name.includes("Pemenang QF")) {
+        bracket.semifinals[1].team2 = {
+          ...bracket.semifinals[1].team2,
+          name: "Runner-up Grup A",
+          shortName: "2A",
+        };
+      }
     }
-    if (t2C) {
-      bracket.quarterfinals[3].team2 = {
-        ...bracket.quarterfinals[3].team2,
-        name: t2C.teamName,
-        shortName: t2C.shortName || "2C",
-        playerName: t2C.playerName,
-      };
+  } else {
+    // 4-Group format: QF 1 (1A vs 2B), QF 2 (1C vs 2D), QF 3 (1B vs 2A), QF 4 (1D vs 2C)
+    if (bracket.quarterfinals && bracket.quarterfinals[0]) {
+      if (t1A) {
+        bracket.quarterfinals[0].team1 = {
+          ...bracket.quarterfinals[0].team1,
+          name: t1A.teamName,
+          shortName: t1A.shortName || "1A",
+          playerName: t1A.playerName,
+          seed: 1,
+        };
+      }
+      if (t2B) {
+        bracket.quarterfinals[0].team2 = {
+          ...bracket.quarterfinals[0].team2,
+          name: t2B.teamName,
+          shortName: t2B.shortName || "2B",
+          playerName: t2B.playerName,
+        };
+      }
+    }
+
+    if (bracket.quarterfinals && bracket.quarterfinals[1]) {
+      if (t1C) {
+        bracket.quarterfinals[1].team1 = {
+          ...bracket.quarterfinals[1].team1,
+          name: t1C.teamName,
+          shortName: t1C.shortName || "1C",
+          playerName: t1C.playerName,
+          seed: 1,
+        };
+      }
+      if (t2D) {
+        bracket.quarterfinals[1].team2 = {
+          ...bracket.quarterfinals[1].team2,
+          name: t2D.teamName,
+          shortName: t2D.shortName || "2D",
+          playerName: t2D.playerName,
+        };
+      }
+    }
+
+    if (bracket.quarterfinals && bracket.quarterfinals[2]) {
+      if (t1B) {
+        bracket.quarterfinals[2].team1 = {
+          ...bracket.quarterfinals[2].team1,
+          name: t1B.teamName,
+          shortName: t1B.shortName || "1B",
+          playerName: t1B.playerName,
+          seed: 1,
+        };
+      }
+      if (t2A) {
+        bracket.quarterfinals[2].team2 = {
+          ...bracket.quarterfinals[2].team2,
+          name: t2A.teamName,
+          shortName: t2A.shortName || "2A",
+          playerName: t2A.playerName,
+        };
+      }
+    }
+
+    if (bracket.quarterfinals && bracket.quarterfinals[3]) {
+      if (t1D) {
+        bracket.quarterfinals[3].team1 = {
+          ...bracket.quarterfinals[3].team1,
+          name: t1D.teamName,
+          shortName: t1D.shortName || "1D",
+          playerName: t1D.playerName,
+          seed: 1,
+        };
+      }
+      if (t2C) {
+        bracket.quarterfinals[3].team2 = {
+          ...bracket.quarterfinals[3].team2,
+          name: t2C.teamName,
+          shortName: t2C.shortName || "2C",
+          playerName: t2C.playerName,
+        };
+      }
     }
   }
 

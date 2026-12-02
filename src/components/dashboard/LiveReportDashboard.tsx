@@ -26,7 +26,11 @@ import {
 } from "lucide-react";
 import { GroupStageData, GroupMatchItem, SingleEliminationBracket, BracketMatchNode } from "@/types/tournament";
 import { getGroupStageDraws, saveGroupStageDraw } from "@/app/actions/groupStage";
-import { recalculateGroupStandings } from "@/lib/tournament-calc";
+import {
+  recalculateGroupStandings,
+  getCategoryGroupLetters,
+  isTwoGroupCategory,
+} from "@/lib/tournament-calc";
 import { getPlayoffsData, savePlayoffsData, populatePlayoffsFromGroupStage } from "@/app/actions/playoffs";
 import { LIQUIPEDIA_PLAYOFFS_DATA } from "@/lib/mock-data";
 
@@ -132,8 +136,17 @@ export const LiveReportDashboard: React.FC = () => {
   // ==========================================
   // GROUP STAGE LOGIC
   // ==========================================
+  const activeGroupLetters = getCategoryGroupLetters(selectedCategory);
+  const isTwoGroup = isTwoGroupCategory(selectedCategory);
   const currentCategoryGroups = allGroupsData[selectedCategory] || [];
   const currentGroup = currentCategoryGroups[selectedGroupIndex] || currentCategoryGroups[0] || null;
+
+  // Reset selectedGroupIndex if out of bounds when switching categories (e.g. from 4-group to 2-group Single Putri)
+  useEffect(() => {
+    if (selectedGroupIndex >= activeGroupLetters.length) {
+      setSelectedGroupIndex(0);
+    }
+  }, [selectedCategory, selectedGroupIndex, activeGroupLetters.length]);
 
   const handleUpdateMatch = (
     matchId: string,
@@ -357,6 +370,9 @@ export const LiveReportDashboard: React.FC = () => {
     allPlayoffsData[selectedCategory] ||
     LIQUIPEDIA_PLAYOFFS_DATA[selectedCategory] ||
     LIQUIPEDIA_PLAYOFFS_DATA["ganda-putra"];
+
+  const isTwoGroupPlayoff =
+    isTwoGroup || !currentPlayoffBracket.quarterfinals || currentPlayoffBracket.quarterfinals.length === 0;
 
   const handleUpdatePlayoffMatch = (
     roundKey: "quarterfinals" | "semifinals" | "grandFinal" | "bronzeMatch",
@@ -708,9 +724,9 @@ export const LiveReportDashboard: React.FC = () => {
             <span className="text-xs font-black uppercase tracking-wider text-slate-400">
               Grup:
             </span>
-            {["Grup A", "Grup B", "Grup C", "Grup D"].map((grp, gIdx) => (
+            {activeGroupLetters.map((letter, gIdx) => (
               <button
-                key={grp}
+                key={letter}
                 onClick={() => setSelectedGroupIndex(gIdx)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                   selectedGroupIndex === gIdx
@@ -718,7 +734,7 @@ export const LiveReportDashboard: React.FC = () => {
                     : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                 }`}
               >
-                {grp}
+                Grup {letter}
               </button>
             ))}
           </div>
@@ -755,7 +771,7 @@ export const LiveReportDashboard: React.FC = () => {
                     </span>
                   </div>
                   <span className="text-[10px] font-bold text-slate-400 font-mono">
-                    5 Tim Peserta
+                    {currentGroup.standings.length} Tim Peserta
                   </span>
                 </div>
 
@@ -831,7 +847,7 @@ export const LiveReportDashboard: React.FC = () => {
                                   : "bg-slate-100 text-slate-500 border-slate-200"
                               }`}
                             >
-                              {st.pos <= 2 ? "Lolos 8 Besar" : "Gugur"}
+                              {st.pos <= 2 ? (isTwoGroup ? "Lolos Semifinal" : "Lolos 8 Besar") : "Gugur"}
                             </span>
                           </td>
                         </tr>
@@ -841,12 +857,12 @@ export const LiveReportDashboard: React.FC = () => {
                 </div>
               </div>
 
-              {/* Head-to-Head 10 Matches Input List */}
+              {/* Head-to-Head Matches Input List */}
               <div className="bg-white rounded-3xl border border-slate-200 shadow-2xs p-4 sm:p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
                   <div>
                     <h3 className="text-base font-black uppercase tracking-tight text-slate-900">
-                      Input Live Skor Pertandingan (10 Match)
+                      Input Live Skor Pertandingan ({currentGroup.matches.length} Match)
                     </h3>
                     <p className="text-xs text-slate-500">
                       Ubah skor dan status pertandingan. Klasemen di atas akan terhitung secara otomatis.
@@ -1088,10 +1104,14 @@ export const LiveReportDashboard: React.FC = () => {
           <div className="bg-white p-4 sm:p-6 rounded-3xl border border-slate-200 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <h3 className="text-base font-black uppercase tracking-tight text-slate-900">
-                Bagan Babak Gugur (Playoffs 8 Besar)
+                {isTwoGroupPlayoff
+                  ? "Bagan Babak Gugur (Semifinal 4 Besar)"
+                  : "Bagan Babak Gugur (Playoffs 8 Besar)"}
               </h3>
               <p className="text-xs text-slate-500">
-                Isi skor babak perempat final, semifinal, dan grand final. Pemenang otomatis maju ke babak selanjutnya.
+                {isTwoGroupPlayoff
+                  ? "Format 2 Grup (A & B): Juara & Runner-up langsung masuk Semifinal (1A vs 2B, 1B vs 2A), lalu Grand Final & Bronze Match."
+                  : "Isi skor babak perempat final, semifinal, dan grand final. Pemenang otomatis maju ke babak selanjutnya."}
               </p>
             </div>
 
@@ -1111,7 +1131,11 @@ export const LiveReportDashboard: React.FC = () => {
                 onClick={handlePullFromGroupStage}
                 disabled={isSavingPlayoff}
                 className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl transition-all border border-slate-200 flex items-center gap-1.5"
-                title="Mengisi 1A vs 2B, 1C vs 2D, 1B vs 2A, 1D vs 2C dari hasil klasemen"
+                title={
+                  isTwoGroupPlayoff
+                    ? "Mengisi Semifinal 1A vs 2B dan 1B vs 2A dari hasil klasemen Grup A & B"
+                    : "Mengisi 1A vs 2B, 1C vs 2D, 1B vs 2A, 1D vs 2C dari hasil klasemen"
+                }
               >
                 <Layers className="w-3.5 h-3.5 text-red-600" />
                 <span>Tarik Tim dari Klasemen Grup</span>
@@ -1145,14 +1169,15 @@ export const LiveReportDashboard: React.FC = () => {
             </div>
           )}
 
-          {/* Section 1: Quarterfinals (8 Besar) */}
-          <div className="bg-white p-4 sm:p-6 rounded-3xl border border-slate-200 shadow-2xs space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-              <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
-              <h4 className="font-black text-xs sm:text-sm uppercase tracking-wider text-slate-900">
-                1. Perempat Final (8 Besar — Race to 4)
-              </h4>
-            </div>
+          {/* Section 1: Quarterfinals (8 Besar — hanya untuk kategori 4 Grup) */}
+          {!isTwoGroupPlayoff && (
+            <div className="bg-white p-4 sm:p-6 rounded-3xl border border-slate-200 shadow-2xs space-y-4">
+              <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
+                <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
+                <h4 className="font-black text-xs sm:text-sm uppercase tracking-wider text-slate-900">
+                  1. Perempat Final (8 Besar — Race to {currentPlayoffBracket.quarterfinals[0]?.raceTo || 4})
+                </h4>
+              </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {currentPlayoffBracket.quarterfinals.map((m, idx) => (
@@ -1239,13 +1264,14 @@ export const LiveReportDashboard: React.FC = () => {
               ))}
             </div>
           </div>
+          )}
 
           {/* Section 2: Semifinals (4 Besar) */}
           <div className="bg-white p-4 sm:p-6 rounded-3xl border border-slate-200 shadow-2xs space-y-4">
             <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
               <span className="w-2.5 h-2.5 rounded-full bg-red-600" />
               <h4 className="font-black text-xs sm:text-sm uppercase tracking-wider text-slate-900">
-                2. Semifinal (4 Besar — Race to 4)
+                {isTwoGroupPlayoff ? "1." : "2."} Semifinal (4 Besar — Race to {currentPlayoffBracket.semifinals[0]?.raceTo || 4})
               </h4>
             </div>
 
@@ -1340,7 +1366,7 @@ export const LiveReportDashboard: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <Trophy className="w-5 h-5 text-amber-600 fill-amber-500" />
                   <h4 className="font-black text-xs sm:text-sm uppercase tracking-wider text-amber-950">
-                    Grand Final Kejuaraan (Race to 5)
+                    Grand Final Kejuaraan (Race to {currentPlayoffBracket.grandFinal.raceTo || 5})
                   </h4>
                 </div>
                 <select

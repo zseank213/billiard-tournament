@@ -815,9 +815,59 @@ const createCleanBracket = (
   },
 });
 
+const createTwoGroupPlayoffBracket = (
+  category: "Ganda Putra" | "Single Putra" | "Single Putri",
+  sfRace: number,
+  gfRace: number
+): SingleEliminationBracket => ({
+  quarterfinals: [],
+  semifinals: [
+    {
+      id: `${category}-sf-1`,
+      roundName: "Semifinal 1 (4 Besar)",
+      matchTitle: "Babak Semifinal 1",
+      category,
+      team1: { name: "Juara Grup A", shortName: "1A", score: 0, isWinner: false, seed: 1 },
+      team2: { name: "Runner-up Grup B", shortName: "2B", score: 0, isWinner: false },
+      raceTo: sfRace,
+      status: "upcoming",
+    },
+    {
+      id: `${category}-sf-2`,
+      roundName: "Semifinal 2 (4 Besar)",
+      matchTitle: "Babak Semifinal 2",
+      category,
+      team1: { name: "Juara Grup B", shortName: "1B", score: 0, isWinner: false, seed: 1 },
+      team2: { name: "Runner-up Grup A", shortName: "2A", score: 0, isWinner: false },
+      raceTo: sfRace,
+      status: "upcoming",
+    },
+  ],
+  bronzeMatch: {
+    id: `${category}-bronze`,
+    roundName: "Perebutan Juara 3 (Bronze Match)",
+    matchTitle: "Bronze Match — Juara 3",
+    category,
+    team1: { name: "Kalah SF 1", shortName: "L1", score: 0, isWinner: false },
+    team2: { name: "Kalah SF 2", shortName: "L2", score: 0, isWinner: false },
+    raceTo: sfRace,
+    status: "upcoming",
+  },
+  grandFinal: {
+    id: `${category}-gf`,
+    roundName: "Grand Final Kejuaraan",
+    matchTitle: "GRAND FINAL — Piala Bergilir Direktur Perencanaan",
+    category,
+    team1: { name: "Pemenang SF 1", shortName: "W-SF1", score: 0, isWinner: false },
+    team2: { name: "Pemenang SF 2", shortName: "W-SF2", score: 0, isWinner: false },
+    raceTo: gfRace,
+    status: "upcoming",
+  },
+});
+
 export const LIQUIPEDIA_PLAYOFFS_DATA: Record<string, SingleEliminationBracket> = {
   "ganda-putra": createCleanBracket("Ganda Putra", 4, 4, 5),
   "single-putra": createCleanBracket("Single Putra", 4, 4, 5),
-  "single-putri": createCleanBracket("Single Putri", 3, 3, 4),
+  "single-putri": createTwoGroupPlayoffBracket("Single Putri", 3, 4),
 };
 

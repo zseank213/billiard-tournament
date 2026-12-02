@@ -50,6 +50,8 @@ export const BracketView: React.FC = () => {
   }, []);
 
   const data = playoffsMap[selectedCategory] || LIQUIPEDIA_PLAYOFFS_DATA[selectedCategory] || LIQUIPEDIA_PLAYOFFS_DATA["ganda-putra"];
+  const isTwoGroupPlayoff =
+    selectedCategory === "single-putri" || !data.quarterfinals || data.quarterfinals.length === 0;
 
   // Render Shimmer Skeleton Match Card
   const renderShimmerMatchCard = (isGrandFinal = false) => (
@@ -221,7 +223,9 @@ export const BracketView: React.FC = () => {
               Playoffs (Bagan Gugur)
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Alur langsung dari babak Group Stage ke Perempat Final (8 Besar) hingga Grand Final
+              {isTwoGroupPlayoff
+                ? "Format 2 Grup (A & B) — Juara & Runner-up masing-masing grup langsung melaju ke Semifinal (4 Besar) hingga Grand Final"
+                : "Alur langsung dari babak Group Stage ke Perempat Final (8 Besar) hingga Grand Final"}
             </p>
           </div>
           <span className="self-start sm:self-auto text-[10px] sm:text-xs font-mono font-bold text-red-700 bg-red-50 px-2.5 py-1 rounded-full border border-red-200 whitespace-nowrap">
@@ -280,13 +284,15 @@ export const BracketView: React.FC = () => {
         </div>
 
         <div className="w-full max-w-full min-w-0 bg-white p-3 sm:p-8 lg:p-10 rounded-3xl border border-slate-200 shadow-sm overflow-x-auto">
-          <div className="min-w-[1020px] pb-4 space-y-8">
+          <div className={`${isTwoGroupPlayoff ? "min-w-[680px] max-w-4xl mx-auto" : "min-w-[1020px]"} pb-4 space-y-8`}>
           {/* Column Stage Headers */}
-          <div className="grid grid-cols-3 gap-8 text-xs font-black uppercase tracking-wider text-slate-600">
-            <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 shadow-2xs text-center flex items-center justify-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-slate-400" />
-              <span>Perempat Final (8 Besar)</span>
-            </div>
+          <div className={`grid ${isTwoGroupPlayoff ? "grid-cols-2" : "grid-cols-3"} gap-8 text-xs font-black uppercase tracking-wider text-slate-600`}>
+            {!isTwoGroupPlayoff && (
+              <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 shadow-2xs text-center flex items-center justify-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-slate-400" />
+                <span>Perempat Final (8 Besar)</span>
+              </div>
+            )}
 
             <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 shadow-2xs text-center flex items-center justify-center gap-2">
               <span className="w-2 h-2 rounded-full bg-red-600" />
@@ -307,22 +313,24 @@ export const BracketView: React.FC = () => {
                 <span>Memuat bagan &amp; skor langsung dari server...</span>
               </div>
 
-              <div className="grid grid-cols-3 gap-8 items-center">
-                {/* Column 1 Shimmer: 4 Quarterfinals */}
-                <div className="space-y-6">
-                  {Array.from({ length: 4 }).map((_, i) => (
-                    <div key={i}>{renderShimmerMatchCard()}</div>
-                  ))}
-                </div>
+              <div className={`grid ${isTwoGroupPlayoff ? "grid-cols-2" : "grid-cols-3"} gap-8 items-center`}>
+                {/* Column 1 Shimmer: 4 Quarterfinals (4-group categories only) */}
+                {!isTwoGroupPlayoff && (
+                  <div className="space-y-6">
+                    {Array.from({ length: 4 }).map((_, i) => (
+                      <div key={i}>{renderShimmerMatchCard()}</div>
+                    ))}
+                  </div>
+                )}
 
-                {/* Column 2 Shimmer: 2 Semifinals */}
-                <div className="space-y-28">
+                {/* Semifinals Shimmer: 2 Semifinals */}
+                <div className={isTwoGroupPlayoff ? "space-y-16" : "space-y-28"}>
                   {Array.from({ length: 2 }).map((_, i) => (
                     <div key={i}>{renderShimmerMatchCard()}</div>
                   ))}
                 </div>
 
-                {/* Column 3 Shimmer: Grand Final & Bronze */}
+                {/* Final Column Shimmer: Grand Final & Bronze */}
                 <div className="flex flex-col items-center justify-center space-y-8">
                   <div className="w-full max-w-[340px] space-y-2">
                     <div className="h-7 w-full bg-amber-100/70 rounded-xl animate-pulse" />
@@ -337,18 +345,20 @@ export const BracketView: React.FC = () => {
             </div>
           ) : (
             /* Tournament Tree Columns */
-            <div className="grid grid-cols-3 gap-8 items-center">
-              {/* Column 1: Quarterfinals (4 matches) */}
-              <div className="space-y-6">
-                {data.quarterfinals.map((m) => renderCleanMatchCard(m))}
-              </div>
+            <div className={`grid ${isTwoGroupPlayoff ? "grid-cols-2" : "grid-cols-3"} gap-8 items-center`}>
+              {/* Column 1: Quarterfinals (4 matches, 4-group categories only) */}
+              {!isTwoGroupPlayoff && (
+                <div className="space-y-6">
+                  {data.quarterfinals.map((m) => renderCleanMatchCard(m))}
+                </div>
+              )}
 
-              {/* Column 2: Semifinals (2 matches) */}
-              <div className="space-y-28">
+              {/* Semifinals (2 matches) */}
+              <div className={isTwoGroupPlayoff ? "space-y-16" : "space-y-28"}>
                 {data.semifinals.map((m) => renderCleanMatchCard(m))}
               </div>
 
-              {/* Column 3: Grand Final & Bronze Match */}
+              {/* Grand Final & Bronze Match */}
               <div className="flex flex-col items-center justify-center space-y-8">
                 {/* Grand Final Card */}
                 <div className="w-full max-w-[340px] space-y-2">

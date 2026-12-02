@@ -4,7 +4,7 @@ import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { BracketMatchNode, SingleEliminationBracket } from "@/types/tournament";
 import { LIQUIPEDIA_PLAYOFFS_DATA } from "@/lib/mock-data";
 import { getGroupStageDraws } from "./groupStage";
-import { syncPlayoffBracketWithGroups } from "@/lib/tournament-calc";
+import { syncPlayoffBracketWithGroups, isTwoGroupCategory } from "@/lib/tournament-calc";
 
 /**
  * Fetch Playoffs (Bracket) Data from Supabase for all categories,
@@ -73,8 +73,27 @@ export async function getPlayoffsData(): Promise<{
   // For every category, auto-inject any teams that have qualified from the group stage!
   const syncedPlayoffs: Record<string, SingleEliminationBracket> = {};
   for (const catKey of Object.keys(basePlayoffs)) {
-    const bracket = basePlayoffs[catKey];
+    let bracket = basePlayoffs[catKey];
     const groups = groupDraws[catKey] || [];
+
+    // Normalize 2-group categories (Single Putri) so stale 4-QF brackets stored in DB
+    // automatically transition cleanly to direct Semifinal (4 Besar)
+    if (isTwoGroupCategory(catKey) && bracket.quarterfinals && bracket.quarterfinals.length > 0) {
+      const cleanTwoGroup = LIQUIPEDIA_PLAYOFFS_DATA[catKey];
+      bracket = {
+        ...bracket,
+        quarterfinals: [],
+        semifinals: (bracket.semifinals || cleanTwoGroup.semifinals).map((sf, idx) => {
+          const fallbackSf = cleanTwoGroup.semifinals[idx];
+          return {
+            ...sf,
+            team1: sf.team1.name.includes("Pemenang QF") && fallbackSf ? fallbackSf.team1 : sf.team1,
+            team2: sf.team2.name.includes("Pemenang QF") && fallbackSf ? fallbackSf.team2 : sf.team2,
+          };
+        }),
+      };
+    }
+
     if (groups && groups.length > 0) {
       syncedPlayoffs[catKey] = syncPlayoffBracketWithGroups(bracket, groups);
     } else {
@@ -157,6 +176,17 @@ export async function savePlayoffsData(
         winner: m.team1?.isWinner ? m.team1.name : m.team2?.isWinner ? m.team2.name : null,
       }));
 
+      // Clean stale Quarterfinal rows from playoff_matches for 2-group categories (Single Putri)
+      if (isTwoGroupCategory(cleanKey)) {
+        try {
+          await supabase
+            .from("playoff_matches")
+            .delete()
+            .eq("category", catLabel)
+            .ilike("round_name", "%Quarterfinal%");
+        } catch {}
+      }
+
       await supabase.from("playoff_matches").upsert(rows, { onConflict: "id" });
     } catch (e) {
       console.warn("Could not mirror to playoff_matches table:", e);
@@ -208,7 +238,9 @@ export async function populatePlayoffsFromGroupStage(
 
   return {
     success: true,
-    message: "Bagan Perempat Final berhasil otomatis diisi dari tim-tim grup yang telah lolos!",
+    message: isTwoGroupCategory(cleanKey)
+      ? "Bagan Semifinal (4 Besar) berhasil otomatis diisi dari Juara & Runner-up Grup A dan B!"
+      : "Bagan Perempat Final berhasil otomatis diisi dari tim-tim grup yang telah lolos!",
     bracket: updatedBracket,
   };
 }

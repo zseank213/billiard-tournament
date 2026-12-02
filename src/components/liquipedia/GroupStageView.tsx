@@ -4,6 +4,11 @@ import React, { useState, useEffect } from "react";
 import { ParticipantTeam, GroupStageData, GroupTeamStanding } from "@/types/tournament";
 import { getGroupStageDraws } from "@/app/actions/groupStage";
 import {
+  getCategoryGroupLetters,
+  generateRoundRobinPairs,
+  isTwoGroupCategory,
+} from "@/lib/tournament-calc";
+import {
   Trophy,
   TableProperties,
   Users2,
@@ -50,8 +55,8 @@ export const GroupStageView: React.FC = () => {
     {
       id: "single-putri",
       title: "Kategori Single Putri",
-      subtitle: "1 Tim (1 Atlet) / Bidang • 20 Atlet Antar Bidang Ganesha Operation",
-      badge: "Trophy Tetap Juara 1, 2, 3",
+      subtitle: "Format 2 Grup (A & B) • Top 2 Masing-masing Grup Langsung ke Semifinal (4 Besar)",
+      badge: "2 Grup → Semifinal",
       badgeColor: "bg-rose-50 text-rose-700 border-rose-200",
       icon: User,
     },
@@ -73,9 +78,10 @@ export const GroupStageView: React.FC = () => {
             if (!restored[cat.id]) {
               try {
                 const saved = localStorage.getItem(`${STORAGE_KEY_ROULETTE}${cat.id}`);
+                const expectedLen = getCategoryGroupLetters(cat.id).length;
                 if (saved) {
                   const parsed = JSON.parse(saved);
-                  if (Array.isArray(parsed) && parsed.length === 4) {
+                  if (Array.isArray(parsed) && parsed.length === expectedLen) {
                     restored[cat.id] = parsed;
                   }
                 }
@@ -107,9 +113,10 @@ export const GroupStageView: React.FC = () => {
           categories.forEach((cat) => {
             try {
               const saved = localStorage.getItem(`${STORAGE_KEY_ROULETTE}${cat.id}`);
+              const expectedLen = getCategoryGroupLetters(cat.id).length;
               if (saved) {
                 const parsed = JSON.parse(saved);
-                if (Array.isArray(parsed) && parsed.length === 4) {
+                if (Array.isArray(parsed) && parsed.length === expectedLen) {
                   restored[cat.id] = parsed;
                 }
               }
@@ -125,12 +132,14 @@ export const GroupStageView: React.FC = () => {
     };
   }, []);
 
-  // Helper to generate default 4 groups (A, B, C, D) with TBD slots
+  // Helper to generate default groups with TBD slots (2 groups A & B for Single Putri, 4 groups A-D for others)
   const generateDefaultGroups = (categoryKey: string): GroupStageData[] => {
-    const groupLetters: ("A" | "B" | "C" | "D")[] = ["A", "B", "C", "D"];
+    const groupLetters = getCategoryGroupLetters(categoryKey);
+    const isTwoGroup = isTwoGroupCategory(categoryKey);
 
     return groupLetters.map((letter) => {
-      const standings: GroupTeamStanding[] = Array.from({ length: 5 }, (_, idx) => ({
+      const slotCount = isTwoGroup ? (letter === "A" ? 6 : 5) : 5;
+      const standings: GroupTeamStanding[] = Array.from({ length: slotCount }, (_, idx) => ({
         pos: idx + 1,
         teamId: `${categoryKey}-${letter.toLowerCase()}-slot-${idx + 1}`,
         teamName: "TBD",
@@ -145,18 +154,7 @@ export const GroupStageView: React.FC = () => {
         status: null,
       }));
 
-      const roundRobinPairs: [number, number][] = [
-        [0, 1],
-        [2, 3],
-        [0, 2],
-        [1, 4],
-        [0, 3],
-        [2, 4],
-        [0, 4],
-        [1, 3],
-        [1, 2],
-        [3, 4],
-      ];
+      const roundRobinPairs = generateRoundRobinPairs(slotCount);
 
       const matches = roundRobinPairs.map(([t1, t2], mIdx) => ({
         id: `${categoryKey}-${letter}-m${mIdx + 1}`,
@@ -176,7 +174,12 @@ export const GroupStageView: React.FC = () => {
     });
   };
 
-  const renderGroupTable = (group: GroupStageData) => {
+  const renderGroupTable = (group: GroupStageData, categoryId: string) => {
+    const isTwoGroup = isTwoGroupCategory(categoryId);
+    const eliminatedPositions =
+      group.standings.length > 2
+        ? Array.from({ length: group.standings.length - 2 }, (_, i) => i + 3).join(", ")
+        : "3+";
     return (
       <div
         key={group.groupId}
@@ -300,13 +303,18 @@ export const GroupStageView: React.FC = () => {
             <span className="flex items-center gap-1.5">
               <span className="w-3.5 h-3.5 rounded bg-emerald-100 border border-emerald-300 inline-block shrink-0" />
               <span>
-                Hijau muda: <strong>Lolos ke Playoffs (Peringkat 1 &amp; 2)</strong>
+                Hijau muda:{" "}
+                <strong>
+                  {isTwoGroup
+                    ? "Lolos ke Semifinal 4 Besar (Peringkat 1 & 2)"
+                    : "Lolos ke Playoffs 8 Besar (Peringkat 1 & 2)"}
+                </strong>
               </span>
             </span>
             <span className="flex items-center gap-1.5">
               <span className="w-3.5 h-3.5 rounded bg-rose-100 border border-rose-300 inline-block shrink-0" />
               <span>
-                Merah muda: <strong>Gugur di Fase Grup (Peringkat 3, 4, 5)</strong>
+                Merah muda: <strong>Gugur di Fase Grup (Peringkat {eliminatedPositions})</strong>
               </span>
             </span>
           </div>
@@ -475,7 +483,7 @@ export const GroupStageView: React.FC = () => {
             )}
           </div>
           <p className="text-xs sm:text-sm text-slate-500 leading-relaxed font-medium">
-            Klasemen 4 grup (A, B, C, D) untuk seluruh kategori turnamen. Juara dan runner-up masing-masing grup berhak melaju ke Babak 8 Besar (Playoffs).
+            Klasemen babak penyisihan <strong>4 grup (A, B, C, D)</strong> untuk Ganda &amp; Single Putra (lolos ke 8 Besar), serta <strong>2 grup (A &amp; B)</strong> khusus Single Putri (top 2 langsung lolos ke Semifinal 4 Besar).
           </p>
         </div>
       </div>
@@ -542,9 +550,9 @@ export const GroupStageView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* 4 Groups for this Category (Grup A, B, C, D) */}
+                {/* Groups for this Category (2 Groups for Single Putri, 4 Groups for others) */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  {groups.map((group) => renderGroupTable(group))}
+                  {groups.map((group) => renderGroupTable(group, cat.id))}
                 </div>
               </section>
             );

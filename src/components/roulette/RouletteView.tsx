@@ -8,6 +8,11 @@ import { saveGroupStageDraw, getGroupStageDraws, resetGroupStageDraw } from "@/a
 import { ParticipantTeam, GroupStageData, GroupTeamStanding } from "@/types/tournament";
 import { STORAGE_KEY_ROULETTE } from "@/components/liquipedia/GroupStageView";
 import {
+  getCategoryGroupLetters,
+  generateRoundRobinPairs,
+  isTwoGroupCategory,
+} from "@/lib/tournament-calc";
+import {
   Dices,
   Trophy,
   Users2,
@@ -64,9 +69,9 @@ const CATEGORIES: CategoryOption[] = [
   {
     id: "single-putri",
     title: "Single Putri",
-    subtitle: "Perorangan Putri • Trophy Juara 1, 2, 3",
+    subtitle: "2 Grup (A & B) • Top 2 Langsung Semifinal (4 Besar)",
     icon: User,
-    badge: "Trophy Tetap",
+    badge: "2 Grup → 4 Besar",
     color: "text-rose-600 bg-rose-50 border-rose-200",
   },
 ];
@@ -106,9 +111,20 @@ export const RouletteView: React.FC = () => {
   const [entries, setEntries] = useState<WheelEntry[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
 
+  // Active groups for selected category (2 groups A & B for Single Putri, 4 groups A-D for others)
+  const activeGroupLetters = getCategoryGroupLetters(selectedCategory);
+
   // Target group for current spin
   const [targetGroup, setTargetGroup] = useState<"A" | "B" | "C" | "D">("A");
   const [autoRotateGroup, setAutoRotateGroup] = useState(true);
+
+  // Ensure targetGroup stays valid when switching between 4-group and 2-group categories
+  useEffect(() => {
+    const validLetters = getCategoryGroupLetters(selectedCategory);
+    if (!validLetters.includes(targetGroup)) {
+      setTargetGroup(validLetters[0]);
+    }
+  }, [selectedCategory, targetGroup]);
 
   // Group assignments
   const [groupAssignments, setGroupAssignments] = useState<Record<"A" | "B" | "C" | "D", WheelEntry[]>>({
@@ -292,13 +308,14 @@ export const RouletteView: React.FC = () => {
         } catch (e) {}
       }
 
-      if (targetData && Array.isArray(targetData) && targetData.length === 4) {
+      const expectedLetters = getCategoryGroupLetters(selectedCategory);
+      if (targetData && Array.isArray(targetData) && targetData.length === expectedLetters.length) {
         const newAssign: Record<"A" | "B" | "C" | "D", WheelEntry[]> = { A: [], B: [], C: [], D: [] };
         const assignedNames = new Set<string>();
-        const letters: ("A" | "B" | "C" | "D")[] = ["A", "B", "C", "D"];
 
         targetData.forEach((grp, idx) => {
-          const letter = letters[idx];
+          const letter = expectedLetters[idx];
+          if (!letter) return;
           grp.standings.forEach((st) => {
             if (st.teamName && !st.teamName.includes("TBD")) {
               assignedNames.add(st.teamName);
@@ -616,15 +633,12 @@ export const RouletteView: React.FC = () => {
       setEntries((prev) => prev.filter((e) => e.id !== winner.id));
     }
 
-    // Auto rotate target group: A -> B -> C -> D -> A
+    // Auto rotate target group through active groups (A -> B -> A for 2-group, A -> B -> C -> D -> A for 4-group)
     if (autoRotateGroup) {
-      const nextGroupMap: Record<"A" | "B" | "C" | "D", "A" | "B" | "C" | "D"> = {
-        A: "B",
-        B: "C",
-        C: "D",
-        D: "A",
-      };
-      setTargetGroup(nextGroupMap[targetGroup]);
+      const letters = getCategoryGroupLetters(selectedCategory);
+      const currIdx = letters.indexOf(targetGroup);
+      const nextLetter = letters[(currIdx + 1) % letters.length] || letters[0];
+      setTargetGroup(nextLetter);
     }
 
     setIsWinnerModalOpen(false);
@@ -697,7 +711,7 @@ export const RouletteView: React.FC = () => {
       [pool[i], pool[j]] = [pool[j], pool[i]];
     }
 
-    const letters: ("A" | "B" | "C" | "D")[] = ["A", "B", "C", "D"];
+    const letters = getCategoryGroupLetters(selectedCategory);
     const newAssignments: Record<"A" | "B" | "C" | "D", WheelEntry[]> = {
       A: [...groupAssignments.A],
       B: [...groupAssignments.B],
@@ -734,12 +748,16 @@ export const RouletteView: React.FC = () => {
   const executeSave = async (assignments = groupAssignments) => {
     setIsSaving(true);
     setSaveError("");
-    const groupLetters: ("A" | "B" | "C" | "D")[] = ["A", "B", "C", "D"];
+    const groupLetters = getCategoryGroupLetters(selectedCategory);
+    const isTwoGroup = isTwoGroupCategory(selectedCategory);
 
     const newGroupsData: GroupStageData[] = groupLetters.map((letter) => {
-      const teams = assignments[letter];
-      const maxSlots = Math.max(5, teams.length);
-      const standings: GroupTeamStanding[] = Array.from({ length: maxSlots }, (_, idx) => {
+      const teams = assignments[letter] || [];
+      // Dynamic slot count: use actual assigned teams when present so there are no fake TBD rows/matches
+      const fallbackSlots = isTwoGroup ? (letter === "A" ? 6 : 5) : 5;
+      const slotCount = teams.length > 0 ? teams.length : fallbackSlots;
+
+      const standings: GroupTeamStanding[] = Array.from({ length: slotCount }, (_, idx) => {
         const t = teams[idx];
         if (t) {
           return {
@@ -774,18 +792,7 @@ export const RouletteView: React.FC = () => {
         };
       });
 
-      const roundRobinPairs: [number, number][] = [
-        [0, 1],
-        [2, 3],
-        [0, 2],
-        [1, 4],
-        [0, 3],
-        [2, 4],
-        [0, 4],
-        [1, 3],
-        [1, 2],
-        [3, 4],
-      ];
+      const roundRobinPairs = generateRoundRobinPairs(standings.length);
 
       const matches = roundRobinPairs.map(([t1, t2], mIdx) => ({
         id: `${selectedCategory}-${letter}-m${mIdx + 1}`,
@@ -828,7 +835,10 @@ export const RouletteView: React.FC = () => {
     setTimeout(() => setSaveSuccessMsg(""), 6000);
   };
 
-  const totalAssigned = Object.values(groupAssignments).reduce((acc, curr) => acc + curr.length, 0);
+  const totalAssigned = activeGroupLetters.reduce(
+    (acc, letter) => acc + (groupAssignments[letter]?.length || 0),
+    0
+  );
 
   const filteredEntries = entries.filter((e) =>
     e.teamName.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -853,7 +863,11 @@ export const RouletteView: React.FC = () => {
             Roda Undian (Wheel of Names)
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 font-medium leading-relaxed">
-            Putar roda untuk menentukan pembagian tim ke <strong>Grup A, B, C, dan D</strong>. Simpan hasil undian agar langsung tayang di klasemen Group Stage publik.
+            Putar roda untuk menentukan pembagian tim ke{" "}
+            <strong>
+              {activeGroupLetters.length === 2 ? "Grup A dan B (2 Grup)" : "Grup A, B, C, dan D (4 Grup)"}
+            </strong>
+            . Simpan hasil undian agar langsung tayang di klasemen Group Stage publik.
           </p>
         </div>
 
@@ -940,7 +954,7 @@ export const RouletteView: React.FC = () => {
             <span className="text-xs font-black uppercase tracking-wider text-slate-500 mr-1">
               Target Grup:
             </span>
-            {(["A", "B", "C", "D"] as const).map((letter) => {
+            {activeGroupLetters.map((letter) => {
               const isCurrent = targetGroup === letter;
               const countInGroup = groupAssignments[letter].length;
 
@@ -986,7 +1000,7 @@ export const RouletteView: React.FC = () => {
             onClick={handleQuickAutoDraw}
             disabled={isSpinning || (entries.length === 0 && totalAssigned > 0)}
             className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:bg-slate-100 disabled:text-slate-400 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-xs transition-all hover:scale-[1.02] active:scale-[0.98]"
-            title="Undi seluruh peserta tersisa secara otomatis dan distribusikan merata ke Grup A, B, C, D"
+            title={`Undi seluruh peserta tersisa secara otomatis dan distribusikan merata ke Grup ${activeGroupLetters.join(", ")}`}
           >
             <Zap className="w-3.5 h-3.5 text-amber-200" />
             <span>⚡ Undi Otomatis Semua</span>
@@ -1112,7 +1126,7 @@ export const RouletteView: React.FC = () => {
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>Hasil 4 Grup ({totalAssigned})</span>
+              <span>Hasil {activeGroupLetters.length} Grup ({totalAssigned})</span>
             </button>
 
             <button
@@ -1135,16 +1149,16 @@ export const RouletteView: React.FC = () => {
               <div className="space-y-3">
                 <div className="flex items-center justify-between pb-1">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                    Distribusi Grup A, B, C, D
+                    Distribusi Grup {activeGroupLetters.join(", ")}
                   </span>
                   <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                     {totalAssigned} Tim Ditempatkan
                   </span>
                 </div>
 
-                {/* 4 Groups Grid */}
+                {/* Groups Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[460px] overflow-y-auto pr-1">
-                  {(["A", "B", "C", "D"] as const).map((letter) => {
+                  {activeGroupLetters.map((letter) => {
                     const list = groupAssignments[letter];
                     const isTarget = targetGroup === letter;
 
@@ -1300,7 +1314,7 @@ export const RouletteView: React.FC = () => {
                   ) : (
                     <div className="p-8 text-center text-slate-400 text-xs space-y-2">
                       <p className="font-bold">Tidak ada peserta di roda saat ini.</p>
-                      <p className="text-[11px]">Buka tab &quot;Hasil 4 Grup&quot; untuk melihat penempatan tim.</p>
+                      <p className="text-[11px]">Buka tab &quot;Hasil {activeGroupLetters.length} Grup&quot; untuk melihat penempatan tim.</p>
                     </div>
                   )}
                 </div>
