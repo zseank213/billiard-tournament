@@ -42,6 +42,7 @@ export const GroupStageView: React.FC = () => {
   const [selectedTableFilter, setSelectedTableFilter] = useState<number | "all">("all");
   const [selectedCatFilter, setSelectedCatFilter] = useState<string>("all");
   const [scheduleSearch, setScheduleSearch] = useState<string>("");
+  const [scheduleTableMode, setScheduleTableMode] = useState<"matrix" | "list">("matrix");
 
   const categories: CategoryStageConfig[] = [
     {
@@ -655,7 +656,7 @@ export const GroupStageView: React.FC = () => {
             }`}
           >
             <Calendar className="w-3.5 h-3.5" />
-            <span>Prediksi Jadwal 5 Meja ({allScheduledMatches.length})</span>
+            <span>Tabel Jadwal 5 Meja ({allScheduledMatches.length})</span>
           </button>
         </div>
       </div>
@@ -679,12 +680,12 @@ export const GroupStageView: React.FC = () => {
         </div>
       ) : activeView === "schedule" ? (
         /* ============================================================== */
-        /* VIEW 2: PREDIKSI JADWAL MAIN 5 MEJA PARALEL + MEJA 6 MINIGAME */
+        /* VIEW 2: TABEL PREDIKSI JADWAL MAIN 5 MEJA + MEJA 6 MINIGAME    */
         /* ============================================================== */
         <div className="space-y-6">
-          {/* Technical Allocation Banner: 5 Match Tables + Table 6 Mini Games */}
+          {/* Technical Allocation Banner: 3 Ganda + 1 Single Putra + 1 Single Putri (-> Ganda) + Table 6 Mini Games */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
-            <div className="lg:col-span-2 p-4 sm:p-5 rounded-3xl bg-white border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="lg:col-span-2 p-4 sm:p-5 rounded-3xl bg-white border border-slate-200 shadow-2xs flex flex-col justify-between gap-2.5">
               <div className="space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-[10px] font-black uppercase tracking-wider text-red-700 bg-red-50 px-2.5 py-0.5 rounded-full border border-red-200">
@@ -695,10 +696,12 @@ export const GroupStageView: React.FC = () => {
                   </span>
                 </div>
                 <h3 className="text-base sm:text-lg font-black text-slate-900">
-                  Prediksi Jadwal Pertandingan Meja 1 – 5
+                  Tabel Prediksi Jadwal Pertandingan (Meja 1 – 5)
                 </h3>
-                <p className="text-xs text-slate-500">
-                  Meja 1–2 prioritas <strong>Ganda</strong>, Meja 3–4 prioritas <strong>Single Putra</strong>, Meja 5 prioritas <strong>Single Putri</strong> sehingga semua kategori berjalan serentak setiap hari tanpa bentrok atlet.
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  <strong>Meja 1, 2, 3</strong> untuk <strong>Ganda (3 Meja)</strong>,{" "}
+                  <strong>Meja 4</strong> untuk <strong>Single Putra (1 Meja)</strong>, dan{" "}
+                  <strong>Meja 5</strong> untuk <strong>Single Putri (1 Meja)</strong> — jika Single Putri selesai, Meja 5 langsung dialihkan ke <strong>Ganda</strong> (dan meja kosong otomatis bantu menuntaskan sisa Single Putra).
                 </p>
               </div>
             </div>
@@ -755,17 +758,43 @@ export const GroupStageView: React.FC = () => {
                   className="px-3 py-2.5 text-xs font-bold rounded-xl bg-slate-50 border border-slate-200 text-slate-700 focus:outline-none focus:border-red-500"
                 >
                   <option value="all">Semua Meja (1–5)</option>
-                  <option value="1">Meja 1 (PJ: Fajar &amp; Syaifal)</option>
-                  <option value="2">Meja 2 (PJ: Roy &amp; Eko)</option>
-                  <option value="3">Meja 3 (PJ: Rifki &amp; Ariq)</option>
-                  <option value="4">Meja 4 (PJ: Alif &amp; Dwiky)</option>
-                  <option value="5">Meja 5 (PJ: Dzakiy &amp; Raihan)</option>
+                  <option value="1">Meja 1 — Ganda (Fajar &amp; Syaifal)</option>
+                  <option value="2">Meja 2 — Ganda (Roy &amp; Eko)</option>
+                  <option value="3">Meja 3 — Ganda (Rifki &amp; Ariq)</option>
+                  <option value="4">Meja 4 — Single Putra (Alif &amp; Dwiky)</option>
+                  <option value="5">Meja 5 — Putri → Ganda (Dzakiy &amp; Raihan)</option>
                 </select>
+
+                {/* Table Display Toggle */}
+                <div className="flex items-center p-0.5 rounded-xl bg-slate-100 border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setScheduleTableMode("matrix")}
+                    className={`px-2.5 py-2 rounded-lg text-[11px] font-black transition-all ${
+                      scheduleTableMode === "matrix"
+                        ? "bg-white text-slate-900 shadow-2xs"
+                        : "text-slate-500 hover:text-slate-900"
+                    }`}
+                  >
+                    Tabel 5 Meja
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setScheduleTableMode("list")}
+                    className={`px-2.5 py-2 rounded-lg text-[11px] font-black transition-all ${
+                      scheduleTableMode === "list"
+                        ? "bg-white text-slate-900 shadow-2xs"
+                        : "text-slate-500 hover:text-slate-900"
+                    }`}
+                  >
+                    Tabel Daftar
+                  </button>
+                </div>
               </div>
             </div>
 
             {/* Day Filter Pills */}
-            <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-100">
+            <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-slate-100">
               <button
                 type="button"
                 onClick={() => setSelectedDay("all")}
@@ -794,101 +823,288 @@ export const GroupStageView: React.FC = () => {
             </div>
           </div>
 
-          {/* Schedule Matrix Grouped by Day & Session */}
-          {groupedByDayAndSession.length === 0 ? (
+          {/* Schedule Tables */}
+          {filteredSchedule.length === 0 ? (
             <div className="p-10 text-center bg-white rounded-3xl border border-slate-200 text-slate-500 text-xs font-semibold">
               Tidak ada pertandingan yang cocok dengan filter pencarian.
             </div>
-          ) : (
-            <div className="space-y-8">
-              {groupedByDayAndSession.map((dayBlock) => (
-                <div
-                  key={dayBlock.dayLabel}
-                  className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden"
-                >
-                  <div className="p-4 sm:p-5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <Calendar className="w-4 h-4 text-red-400" />
-                      <h4 className="font-black text-sm sm:text-base tracking-tight">
-                        {dayBlock.dayLabel}
-                      </h4>
-                    </div>
-                    <span className="text-[11px] font-bold text-slate-300 bg-white/10 px-3 py-1 rounded-full">
-                      17.30 Ramah Tamah • 18.00 – 19.30 WIB Pertandingan
-                    </span>
-                  </div>
-
-                  <div className="divide-y divide-slate-100">
-                    {dayBlock.sessions.map((sess) => (
-                      <div key={sess.sessionLabel} className="p-4 sm:p-5 space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-black text-red-700 bg-red-50 px-3 py-1 rounded-full border border-red-200 flex items-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5" />
-                            <span>{sess.sessionLabel}</span>
-                          </span>
-                          <span className="text-[11px] font-bold text-slate-400">
-                            {sess.matches.length} Meja Aktif
-                          </span>
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3">
-                          {sess.matches.map((m) => (
-                            <div
-                              key={m.id}
-                              className="p-3 rounded-2xl bg-slate-50/80 border border-slate-200/90 flex flex-col justify-between space-y-2 hover:border-slate-300 transition-colors"
-                            >
-                              <div className="flex items-center justify-between gap-1.5">
-                                <span className="px-2 py-0.5 rounded-lg bg-slate-900 text-white font-mono text-[10px] font-black">
-                                  Meja {m.table}
-                                </span>
-                                <span
-                                  className={`px-2 py-0.5 rounded-lg text-[10px] font-black border ${
-                                    m.categoryId === "ganda-putra"
-                                      ? "bg-red-50 text-red-700 border-red-200"
-                                      : m.categoryId === "single-putra"
-                                      ? "bg-amber-50 text-amber-800 border-amber-200"
-                                      : "bg-rose-50 text-rose-700 border-rose-200"
-                                  }`}
-                                >
-                                  {m.categoryLabel} • {m.groupShort}
-                                </span>
-                              </div>
-
-                              <div className="space-y-1.5 text-xs">
-                                <div className="p-2 rounded-xl bg-white border border-slate-200/70">
-                                  <p className="font-bold text-slate-900 truncate" title={m.team1}>
-                                    {m.team1}
-                                  </p>
-                                  {m.p1 && (
-                                    <p className="text-[10px] font-semibold text-red-700 truncate mt-0.5" title={m.p1}>
-                                      {m.p1}
-                                    </p>
-                                  )}
-                                </div>
-
-                                <div className="text-center text-[9px] font-black text-slate-400 uppercase tracking-widest">
-                                  vs
-                                </div>
-
-                                <div className="p-2 rounded-xl bg-white border border-slate-200/70">
-                                  <p className="font-bold text-slate-900 truncate" title={m.team2}>
-                                    {m.team2}
-                                  </p>
-                                  {m.p2 && (
-                                    <p className="text-[10px] font-semibold text-red-700 truncate mt-0.5" title={m.p2}>
-                                      {m.p2}
-                                    </p>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+          ) : scheduleTableMode === "list" ? (
+            /* MODE B: TABEL DAFTAR LENGKAP (CHRONOLOGICAL FLAT TABLE) */
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
+              <div className="p-4 sm:p-5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <TableProperties className="w-4 h-4 text-red-400" />
+                  <h4 className="font-black text-sm sm:text-base tracking-tight">
+                    Tabel Jadwal Lengkap Babak Penyisihan ({filteredSchedule.length} Pertandingan)
+                  </h4>
                 </div>
-              ))}
+                <span className="text-[11px] font-bold text-slate-300 bg-white/10 px-3 py-1 rounded-full">
+                  Urutan Kronologis • Meja 1 – 5
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse min-w-[780px]">
+                  <thead>
+                    <tr className="bg-slate-100 text-slate-600 text-[10px] font-black uppercase tracking-wider border-b border-slate-200">
+                      <th className="py-3 px-3 text-center w-10">No</th>
+                      <th className="py-3 px-3">Hari &amp; Tanggal</th>
+                      <th className="py-3 px-3 whitespace-nowrap">Jam (WIB)</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">Meja</th>
+                      <th className="py-3 px-3 whitespace-nowrap">Kategori &amp; Grup</th>
+                      <th className="py-3 px-3">Tim / Atlet 1</th>
+                      <th className="py-3 px-2 text-center">Skor</th>
+                      <th className="py-3 px-3">Tim / Atlet 2</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredSchedule.map((m, idx) => (
+                      <tr key={m.id} className="hover:bg-slate-50/90 transition-colors">
+                        <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-400">
+                          {idx + 1}
+                        </td>
+                        <td className="py-2.5 px-3 font-bold text-slate-800 whitespace-nowrap">
+                          {m.predictedDay.replace(" 2026", "")}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono font-bold text-red-700 whitespace-nowrap">
+                          {m.predictedTime}
+                        </td>
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded-lg bg-slate-900 text-white font-mono text-[10px] font-black">
+                            Meja {m.table}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <span
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-black border ${
+                              m.categoryId === "ganda-putra"
+                                ? "bg-red-50 text-red-700 border-red-200"
+                                : m.categoryId === "single-putra"
+                                ? "bg-amber-50 text-amber-800 border-amber-200"
+                                : "bg-rose-50 text-rose-700 border-rose-200"
+                            }`}
+                          >
+                            {m.categoryLabel} • {m.groupShort}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 max-w-[210px]">
+                          <p className="font-bold text-slate-900 truncate" title={m.team1}>
+                            {m.team1}
+                          </p>
+                          {m.p1 && (
+                            <p className="text-[10px] font-semibold text-red-700 truncate" title={m.p1}>
+                              {m.p1}
+                            </p>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2 text-center font-mono font-black text-slate-700 whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200">
+                            {m.score1} - {m.score2}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 max-w-[210px]">
+                          <p className="font-bold text-slate-900 truncate" title={m.team2}>
+                            {m.team2}
+                          </p>
+                          {m.p2 && (
+                            <p className="text-[10px] font-semibold text-red-700 truncate" title={m.p2}>
+                              {m.p2}
+                            </p>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            /* MODE A: TABEL MATRIX 5 MEJA PER HARI (SESI x MEJA 1..5) */
+            <div className="space-y-8">
+              {groupedByDayAndSession.map((dayBlock) => {
+                const tableHeaders = [
+                  { num: 1, label: "Meja 1", role: "Ganda", pj: "Fajar & Syaifal" },
+                  { num: 2, label: "Meja 2", role: "Ganda", pj: "Roy & Eko" },
+                  { num: 3, label: "Meja 3", role: "Ganda", pj: "Rifki & Ariq" },
+                  { num: 4, label: "Meja 4", role: "Single Putra", pj: "Alif & Dwiky" },
+                  { num: 5, label: "Meja 5", role: "Putri → Ganda", pj: "Dzakiy & Raihan" },
+                ];
+
+                return (
+                  <div
+                    key={dayBlock.dayLabel}
+                    className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden"
+                  >
+                    <div className="p-4 sm:p-5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <Calendar className="w-4 h-4 text-red-400" />
+                        <h4 className="font-black text-sm sm:text-base tracking-tight">
+                          {dayBlock.dayLabel}
+                        </h4>
+                      </div>
+                      <span className="text-[11px] font-bold text-slate-300 bg-white/10 px-3 py-1 rounded-full">
+                        17.30 Ramah Tamah • 18.00 – 19.30 WIB Pertandingan • Meja 6 Mini Games
+                      </span>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs border-collapse min-w-[1060px]">
+                        <thead>
+                          <tr className="bg-slate-100/90 text-slate-700 border-b border-slate-200">
+                            <th className="py-3 px-3 text-[10px] font-black uppercase tracking-wider w-[135px] border-r border-slate-200">
+                              Sesi &amp; Jam
+                            </th>
+                            {tableHeaders.map((th) => (
+                              <th
+                                key={th.num}
+                                className="py-3 px-3 border-r last:border-r-0 border-slate-200 align-top"
+                              >
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className="font-black text-xs text-slate-900">
+                                    {th.label}
+                                  </span>
+                                  <span
+                                    className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded border ${
+                                      th.num <= 3
+                                        ? "bg-red-50 text-red-700 border-red-200"
+                                        : th.num === 4
+                                        ? "bg-amber-50 text-amber-800 border-amber-200"
+                                        : "bg-rose-50 text-rose-700 border-rose-200"
+                                    }`}
+                                  >
+                                    {th.role}
+                                  </span>
+                                </div>
+                                <span className="text-[10px] font-semibold text-slate-500 block mt-0.5">
+                                  PJ: {th.pj}
+                                </span>
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {dayBlock.sessions.map((sess) => {
+                            const matchByTable: Record<number, (typeof sess.matches)[number]> = {};
+                            sess.matches.forEach((m) => {
+                              matchByTable[m.table] = m;
+                            });
+                            const [sessTitle, sessTime] = sess.sessionLabel.split(" • ");
+
+                            return (
+                              <tr key={sess.sessionLabel} className="hover:bg-slate-50/50">
+                                <td className="py-3 px-3 border-r border-slate-200 bg-slate-50/70 align-top">
+                                  <span className="text-[10px] font-black uppercase tracking-wider text-red-700 bg-red-50 px-2 py-0.5 rounded-md border border-red-200 inline-block">
+                                    {sessTitle}
+                                  </span>
+                                  <p className="font-mono font-bold text-[11px] text-slate-800 mt-1.5 whitespace-nowrap">
+                                    {sessTime}
+                                  </p>
+                                </td>
+
+                                {[1, 2, 3, 4, 5].map((tNum) => {
+                                  const m = matchByTable[tNum];
+                                  if (!m) {
+                                    return (
+                                      <td
+                                        key={tNum}
+                                        className="py-3 px-3 border-r last:border-r-0 border-slate-200 text-center align-middle text-[11px] text-slate-300 italic"
+                                      >
+                                        —
+                                      </td>
+                                    );
+                                  }
+
+                                  const isPlayed = m.status === "completed" || m.score1 > 0 || m.score2 > 0;
+                                  const t1Win = isPlayed && m.score1 > m.score2;
+                                  const t2Win = isPlayed && m.score2 > m.score1;
+
+                                  return (
+                                    <td
+                                      key={tNum}
+                                      className="py-2.5 px-2.5 border-r last:border-r-0 border-slate-200 align-top max-w-[205px]"
+                                    >
+                                      <div className="space-y-1.5">
+                                        <span
+                                          className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-black border ${
+                                            m.categoryId === "ganda-putra"
+                                              ? "bg-red-50 text-red-700 border-red-200"
+                                              : m.categoryId === "single-putra"
+                                              ? "bg-amber-50 text-amber-800 border-amber-200"
+                                              : "bg-rose-50 text-rose-700 border-rose-200"
+                                          }`}
+                                        >
+                                          {m.categoryLabel} • {m.groupShort}
+                                        </span>
+
+                                        <div
+                                          className={`p-1.5 rounded-lg border text-[11px] ${
+                                            t1Win
+                                              ? "bg-emerald-50 border-emerald-200"
+                                              : t2Win
+                                              ? "bg-rose-50/60 border-rose-100"
+                                              : "bg-slate-50 border-slate-200/70"
+                                          }`}
+                                        >
+                                          <div className="flex items-center justify-between gap-1">
+                                            <span className="font-bold text-slate-900 truncate" title={m.team1}>
+                                              {m.team1}
+                                            </span>
+                                            {isPlayed && (
+                                              <span className="font-mono font-black text-[10px] shrink-0">
+                                                {m.score1}
+                                              </span>
+                                            )}
+                                          </div>
+                                          {m.p1 && (
+                                            <span
+                                              className="text-[10px] font-semibold text-red-700 block truncate leading-tight mt-0.5"
+                                              title={m.p1}
+                                            >
+                                              {m.p1}
+                                            </span>
+                                          )}
+                                        </div>
+
+                                        <div
+                                          className={`p-1.5 rounded-lg border text-[11px] ${
+                                            t2Win
+                                              ? "bg-emerald-50 border-emerald-200"
+                                              : t1Win
+                                              ? "bg-rose-50/60 border-rose-100"
+                                              : "bg-slate-50 border-slate-200/70"
+                                          }`}
+                                        >
+                                          <div className="flex items-center justify-between gap-1">
+                                            <span className="font-bold text-slate-900 truncate" title={m.team2}>
+                                              {m.team2}
+                                            </span>
+                                            {isPlayed && (
+                                              <span className="font-mono font-black text-[10px] shrink-0">
+                                                {m.score2}
+                                              </span>
+                                            )}
+                                          </div>
+                                          {m.p2 && (
+                                            <span
+                                              className="text-[10px] font-semibold text-red-700 block truncate leading-tight mt-0.5"
+                                              title={m.p2}
+                                            >
+                                              {m.p2}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

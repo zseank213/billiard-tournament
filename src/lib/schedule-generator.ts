@@ -195,13 +195,15 @@ export function generateFiveTableGroupSchedule(
     }
   }
 
-  // Preferred category per table so ALL 3 categories run in parallel across Meja 1 - 5:
-  // Meja 1 & 2 -> Ganda, Meja 3 & 4 -> Single Putra, Meja 5 -> Single Putri
-  // (Automatically falls back to whichever category has the most remaining matches)
+  // Preferred category per table as requested:
+  // - Meja 1, 2, 3 -> Ganda (3 meja)
+  // - Meja 4 -> Single Putra (1 meja)
+  // - Meja 5 -> Single Putri (1 meja); begitu Single Putri selesai langsung dipakai Ganda!
+  // (Jika Ganda selesai duluan, meja kosong otomatis membantu menyelesaikan sisa Single Putra)
   const preferredCategoryForTable: Record<number, string[]> = {
     1: ["ganda-putra", "single-putra", "single-putri"],
     2: ["ganda-putra", "single-putra", "single-putri"],
-    3: ["single-putra", "ganda-putra", "single-putri"],
+    3: ["ganda-putra", "single-putra", "single-putri"],
     4: ["single-putra", "ganda-putra", "single-putri"],
     5: ["single-putri", "ganda-putra", "single-putra"],
   };
@@ -375,16 +377,17 @@ export function applyPlayoffSchedulePredictions(
   );
 
   // Day 6: Kamis, 10 Des 2026 — 1/4 Final (8 Besar, Max 15 mnt, Race to 2)
-  // Sesi 5 (19.00 - 19.15 WIB): Ganda QF 1..4 on Meja 1..4
-  // Sesi 6 (19.15 - 19.30 WIB): Single Putra QF 1..4 on Meja 1..4
+  // Setelah 24 match sisa Babak Grup selesai (18.00 - 19.15 WIB):
+  // Sesi 6 (19.15 - 19.30 WIB): Ganda QF 1..4 on Meja 1..4
+  // Sesi 7 (19.30 - 19.45 WIB): Single Putra QF 1..4 on Meja 1..4
   if (cloned["ganda-putra"]?.quarterfinals) {
     cloned["ganda-putra"].quarterfinals.forEach((qf, idx) => {
       qf.tableNumber = idx + 1;
       qf.predictedDate = "2026-12-10";
       qf.predictedDay = "Hari 6 • Kamis, 10 Des 2026";
-      qf.predictedTime = "19.00 – 19.15 WIB";
-      qf.predictedPlayAt = "2026-12-10T19:00:00+07:00";
-      qf.time = "Kamis, 10 Des • 19.00 – 19.15 WIB";
+      qf.predictedTime = "19.15 – 19.30 WIB";
+      qf.predictedPlayAt = "2026-12-10T19:15:00+07:00";
+      qf.time = "Kamis, 10 Des • 19.15 – 19.30 WIB";
     });
   }
 
@@ -393,9 +396,9 @@ export function applyPlayoffSchedulePredictions(
       qf.tableNumber = idx + 1;
       qf.predictedDate = "2026-12-10";
       qf.predictedDay = "Hari 6 • Kamis, 10 Des 2026";
-      qf.predictedTime = "19.15 – 19.30 WIB";
-      qf.predictedPlayAt = "2026-12-10T19:15:00+07:00";
-      qf.time = "Kamis, 10 Des • 19.15 – 19.30 WIB";
+      qf.predictedTime = "19.30 – 19.45 WIB";
+      qf.predictedPlayAt = "2026-12-10T19:30:00+07:00";
+      qf.time = "Kamis, 10 Des • 19.30 – 19.45 WIB";
     });
   }
 
@@ -445,3 +448,4 @@ export function applyPlayoffSchedulePredictions(
 
   return cloned;
 }
+
