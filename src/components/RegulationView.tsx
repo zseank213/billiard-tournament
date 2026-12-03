@@ -869,7 +869,7 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
               Ketua Pelaksana Turnamen:
             </span>
             <p className="font-black text-slate-900 text-sm">Michael Sean Pasquale Thomas</p>
-            <p className="text-slate-500 text-xs">Staf Pusat Mobile Platform</p>
+            <p className="text-slate-500 text-xs">Kepala Seksi Pusat Mobile Platform</p>
           </div>
 
           <div className="space-y-1 text-center sm:text-right">

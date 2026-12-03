@@ -20,7 +20,7 @@ export const TOURNAMENT_CONFIG: TournamentInfo = {
   contact_novi: "6285624055869",
   whatsapp_group_link: "https://chat.whatsapp.com/GTBsTJSt1mw4AaT1DiPUzf?mode=gi_t",
   chairman: "Michael Sean Pasquale Thomas",
-  chairman_title: "Staf Pusat Mobile Platform",
+  chairman_title: "Kepala Seksi Pusat Mobile Platform",
   manager: "Andy Yusuf Martua, S.T., M.M.",
   manager_title: "Manajer Teknologi Informasi",
 };
