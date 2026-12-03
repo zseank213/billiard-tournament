@@ -447,7 +447,7 @@ export const ParticipantsView: React.FC = () => {
                         slot.playerName &&
                         !slot.playerName.includes("TBD") &&
                         !slot.playerName.includes("Belum Didaftarkan");
-                      const champBadge = getDefendingChampionBadge(slot.playerName);
+                      const champBadge = getDefendingChampionBadge(slot.playerName, undefined, slot.category);
 
                       // Clean formatted role label
                       const formatRole = () => {
@@ -462,7 +462,7 @@ export const ParticipantsView: React.FC = () => {
                           key={slot.slotNumber}
                           className={`flex items-center justify-between p-2.5 rounded-xl border transition-all ${
                             champBadge
-                              ? "bg-gradient-to-r from-amber-50/90 to-yellow-50/70 border-amber-300 shadow-xs"
+                              ? champBadge.cardClass
                               : isFilled
                               ? "bg-white border-slate-200 shadow-2xs"
                               : "bg-slate-50/50 border-dashed border-slate-200"
@@ -472,7 +472,7 @@ export const ParticipantsView: React.FC = () => {
                             <span
                               className={`w-6 h-6 rounded-lg text-[10px] font-mono font-bold flex items-center justify-center shrink-0 border ${
                                 champBadge
-                                  ? "bg-amber-500 text-white border-amber-600 shadow-2xs"
+                                  ? champBadge.iconBoxClass
                                   : isFilled
                                   ? "bg-red-50 text-red-700 border-red-200"
                                   : "bg-slate-100 text-slate-400 border-slate-200"
@@ -495,8 +495,10 @@ export const ParticipantsView: React.FC = () => {
                                 {slot.playerName}
                               </span>
                               {champBadge && (
-                                <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase tracking-wider shadow-2xs">
-                                  <Trophy className="w-2.5 h-2.5 text-amber-600 fill-amber-500 shrink-0" />
+                                <span
+                                  className={`inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full border text-[9px] font-black uppercase tracking-wider shadow-2xs ${champBadge.pillClass}`}
+                                >
+                                  <Trophy className={`w-2.5 h-2.5 shrink-0 ${champBadge.trophyClass}`} />
                                   <span>{champBadge.full}</span>
                                 </span>
                               )}

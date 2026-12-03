@@ -10,20 +10,119 @@ export function isTwoGroupCategory(categoryKey: string): boolean {
   return clean === "single-putri" || clean === "single putri";
 }
 
-/**
- * Return defending champion title if the athlete is a previous edition champion
- */
-export function getDefendingChampionBadge(playerName?: string, explicitTitle?: string): {
+export interface DefendingChampionBadge {
+  rank: 1 | 2 | 3;
   full: string;
   short: string;
-} | null {
-  if (explicitTitle) {
-    return { full: explicitTitle, short: "Juara 2025" };
-  }
+  medal: string;
+  pillClass: string;
+  cardClass: string;
+  iconBoxClass: string;
+  trophyClass: string;
+}
+
+const RANK_STYLES: Record<
+  1 | 2 | 3,
+  Pick<DefendingChampionBadge, "medal" | "pillClass" | "cardClass" | "iconBoxClass" | "trophyClass">
+> = {
+  1: {
+    medal: "🥇",
+    pillClass: "bg-amber-100 text-amber-900 border-amber-300",
+    cardClass: "bg-gradient-to-r from-amber-50/90 to-yellow-50/70 border-amber-300 shadow-xs",
+    iconBoxClass: "bg-amber-500 text-white border-amber-600 shadow-2xs",
+    trophyClass: "text-amber-600 fill-amber-500",
+  },
+  2: {
+    medal: "🥈",
+    pillClass: "bg-slate-100 text-slate-800 border-slate-300",
+    cardClass: "bg-gradient-to-r from-slate-50 to-slate-100/70 border-slate-300 shadow-xs",
+    iconBoxClass: "bg-slate-500 text-white border-slate-600 shadow-2xs",
+    trophyClass: "text-slate-600 fill-slate-400",
+  },
+  3: {
+    medal: "🥉",
+    pillClass: "bg-orange-100 text-orange-900 border-orange-300",
+    cardClass: "bg-gradient-to-r from-orange-50/90 to-amber-50/60 border-orange-300 shadow-xs",
+    iconBoxClass: "bg-orange-600 text-white border-orange-700 shadow-2xs",
+    trophyClass: "text-orange-600 fill-orange-400",
+  },
+};
+
+/**
+ * Return defending champion / 2025 podium badge for previous edition winners
+ */
+export function getDefendingChampionBadge(
+  playerName?: string,
+  explicitTitle?: string,
+  category?: string
+): DefendingChampionBadge | null {
   const clean = (playerName || "").toLowerCase().trim();
-  if (clean.includes("hotmar")) {
-    return { full: "Juara TI Billiard Cup 2025", short: "Juara 2025" };
+  const cat = (category || "").toLowerCase().trim();
+  const isDoublesName = clean.includes("&");
+
+  // 1. Ganda 2025 Podium Winners (require both partner names to avoid matching singles entries)
+  if (isDoublesName || cat.includes("ganda")) {
+    if (clean.includes("trian") && clean.includes("anton")) {
+      return {
+        rank: 1,
+        full: "Juara 1 TI Billiard Cup 2025 Ganda",
+        short: "Juara 1 (2025)",
+        ...RANK_STYLES[1],
+      };
+    }
+    if (clean.includes("moga") && clean.includes("erwin")) {
+      return {
+        rank: 2,
+        full: "Juara 2 TI Billiard Cup 2025 Ganda",
+        short: "Juara 2 (2025)",
+        ...RANK_STYLES[2],
+      };
+    }
+    if ((clean.includes("michael sean") || clean.includes("sean")) && clean.includes("arifien")) {
+      return {
+        rank: 3,
+        full: "Juara 3 TI Billiard Cup 2025 Ganda",
+        short: "Juara 3 (2025)",
+        ...RANK_STYLES[3],
+      };
+    }
   }
+
+  // 2. Single Putra 2025 Podium Winners (only when playing Singles, not a Ganda pair)
+  if (!isDoublesName && !cat.includes("ganda")) {
+    if (clean.includes("hotmar")) {
+      return {
+        rank: 1,
+        full: "Juara 1 TI Billiard Cup 2025 Single Putra",
+        short: "Juara 1 (2025)",
+        ...RANK_STYLES[1],
+      };
+    }
+    if (clean.includes("firman annur")) {
+      return {
+        rank: 2,
+        full: "Juara 2 TI Billiard Cup 2025 Single Putra",
+        short: "Juara 2 (2025)",
+        ...RANK_STYLES[2],
+      };
+    }
+  }
+
+  // Fallback for any other explicit title stored in DB
+  if (explicitTitle) {
+    const rank: 1 | 2 | 3 = explicitTitle.includes("Juara 2")
+      ? 2
+      : explicitTitle.includes("Juara 3")
+      ? 3
+      : 1;
+    return {
+      rank,
+      full: explicitTitle,
+      short: `Juara ${rank} (2025)`,
+      ...RANK_STYLES[rank],
+    };
+  }
+
   return null;
 }
 

@@ -833,18 +833,24 @@ export const LiveReportDashboard: React.FC = () => {
                             <span className="font-bold text-slate-900 block">
                               {st.teamName}
                             </span>
-                            {st.playerName && (
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="text-[10px] text-slate-400 block">
-                                  {st.playerName}
-                                </span>
-                                {getDefendingChampionBadge(st.playerName, st.championTitle) && (
-                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[8px] font-black uppercase">
-                                    🏆 Juara 2025
+                            {st.playerName && (() => {
+                              const badge = getDefendingChampionBadge(st.playerName, st.championTitle, selectedCategory);
+                              return (
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="text-[10px] text-slate-400 block">
+                                    {st.playerName}
                                   </span>
-                                )}
-                              </div>
-                            )}
+                                  {badge && (
+                                    <span
+                                      title={badge.full}
+                                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full border text-[8px] font-black uppercase ${badge.pillClass}`}
+                                    >
+                                      {badge.medal} {badge.full}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td className="py-2 px-3 text-center font-mono">{st.matchesPlayed}</td>
                           <td className="py-2 px-3 text-center font-mono">
