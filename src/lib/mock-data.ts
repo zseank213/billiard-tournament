@@ -4,7 +4,7 @@ export const TOURNAMENT_CONFIG: TournamentInfo = {
   name: "TI BILLIARD CUP 2026",
   tagline: "Turnamen Biliar Bola 8 Antar Bidang — Ganesha Operation",
   date_range: "Mulai Kamis, 03 Desember 2026",
-  match_time: "Pukul 18.00 - 20.00 WIB",
+  match_time: "17.30 WIB Ramah Tamah & Sosialisasi • 18.00 WIB Start Game",
   technical_meeting: "Rabu, 02 Desember 2026",
   registration_deadline: "Selasa, 01 Desember 2026",
   venue: "Greenlight Cafe & Billiard",
@@ -277,7 +277,7 @@ export const TOURNAMENT_RULES = [
   },
   {
     title: "Jadwal Penting & Technical Meeting",
-    desc: "Pendaftaran dibuka hingga Selasa, 1 Desember 2026. Technical Meeting dilaksanakan pada Rabu, 2 Desember 2026. Pertandingan dimulai Kamis, 3 Desember 2026 Pukul 18.00 - 20.00 WIB.",
+    desc: "Pendaftaran dibuka hingga Selasa, 1 Desember 2026. Technical Meeting dilaksanakan pada Rabu, 2 Desember 2026. Pertandingan dimulai Kamis, 3 Desember 2026: Pukul 17.30 WIB Ramah Tamah & Sosialisasi, Pukul 18.00 WIB Start Game.",
   },
   {
     title: "Lokasi Pertandingan Resmi",
@@ -866,8 +866,8 @@ const createTwoGroupPlayoffBracket = (
 });
 
 export const LIQUIPEDIA_PLAYOFFS_DATA: Record<string, SingleEliminationBracket> = {
-  "ganda-putra": createCleanBracket("Ganda Putra", 4, 4, 5),
-  "single-putra": createCleanBracket("Single Putra", 4, 4, 5),
-  "single-putri": createTwoGroupPlayoffBracket("Single Putri", 3, 4),
+  "ganda-putra": createCleanBracket("Ganda Putra", 2, 2, 3),
+  "single-putra": createCleanBracket("Single Putra", 2, 2, 3),
+  "single-putri": createTwoGroupPlayoffBracket("Single Putri", 2, 3),
 };
 

@@ -1175,7 +1175,7 @@ export const LiveReportDashboard: React.FC = () => {
               <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
                 <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
                 <h4 className="font-black text-xs sm:text-sm uppercase tracking-wider text-slate-900">
-                  1. Perempat Final (8 Besar — Race to {currentPlayoffBracket.quarterfinals[0]?.raceTo || 4})
+                  1. Perempat Final (8 Besar — Race to {currentPlayoffBracket.quarterfinals[0]?.raceTo || 2} • Max 15 Menit)
                 </h4>
               </div>
 
@@ -1271,7 +1271,7 @@ export const LiveReportDashboard: React.FC = () => {
             <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
               <span className="w-2.5 h-2.5 rounded-full bg-red-600" />
               <h4 className="font-black text-xs sm:text-sm uppercase tracking-wider text-slate-900">
-                {isTwoGroupPlayoff ? "1." : "2."} Semifinal (4 Besar — Race to {currentPlayoffBracket.semifinals[0]?.raceTo || 4})
+                {isTwoGroupPlayoff ? "1." : "2."} Semifinal (4 Besar — Race to {currentPlayoffBracket.semifinals[0]?.raceTo || 2} • Max 30 Menit)
               </h4>
             </div>
 
@@ -1366,7 +1366,7 @@ export const LiveReportDashboard: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <Trophy className="w-5 h-5 text-amber-600 fill-amber-500" />
                   <h4 className="font-black text-xs sm:text-sm uppercase tracking-wider text-amber-950">
-                    Grand Final Kejuaraan (Race to {currentPlayoffBracket.grandFinal.raceTo || 5})
+                    Grand Final Kejuaraan (Race to {currentPlayoffBracket.grandFinal.raceTo || 3} • Max 30 Menit)
                   </h4>
                 </div>
                 <select

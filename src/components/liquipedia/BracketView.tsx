@@ -104,7 +104,7 @@ export const BracketView: React.FC = () => {
             {match.roundName}
           </span>
           <span className="text-red-700 font-mono font-black shrink-0 px-2 py-0.5 rounded bg-red-50 border border-red-100">
-            Race to {match.raceTo || 4}
+            Race to {match.raceTo || (isGrandFinal ? 3 : 2)}
           </span>
         </div>
 

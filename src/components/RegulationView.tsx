@@ -85,7 +85,7 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
     {
       number: "01",
       title: "Sistem Permainan Resmi Bola 8 (8-Ball)",
-      desc: "Pertandingan menggunakan aturan resmi Bola 8 (WPA). Terdiri dari 7 bola solid (1-7), 7 bola stripes (9-15), dan 1 bola 8 hitam sebagai bola sasaran penentu kemenangan.",
+      desc: "Pertandingan menggunakan aturan resmi Bola 8 (WPA). Terdiri dari 7 bola solid (1–7), 7 bola stripes (9–15), dan 1 bola 8 hitam sebagai bola sasaran penentu kemenangan.",
     },
     {
       number: "02",
@@ -94,21 +94,36 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
     },
     {
       number: "03",
-      title: "Memasukkan Bola 8 & Ketentuan Sah",
-      desc: "Bola 8 hanya boleh dimasukkan setelah seorang pemain berhasil menghabiskan seluruh bola kelompoknya. Bola 8 harus ditunjuk ke kantong tertentu (call shot). Jika bola 8 masuk ke kantong salah atau cue ball masuk (scratch) saat menembak bola 8, dinyatakan kalah rack.",
+      title: "Batas Waktu Babak Grup & Penentuan Pemenang",
+      desc: "Setiap pertandingan pada Babak Grup dibatasi waktu maksimal 15 menit. Apabila waktu habis sebelum pertandingan selesai, pemenang ditentukan berdasarkan jumlah bola yang berhasil dimasukkan paling banyak (sisa bola paling sedikit).",
     },
     {
       number: "04",
-      title: "Foul & Ball in Hand",
-      desc: "Pelanggaran (cue ball masuk kantong, tidak menyentuh bola kelompok sendiri pertama kali, atau bola melompat keluar meja) memberikan hak Ball in Hand bagi lawan di seluruh permukaan meja.",
+      title: "Format Waktu & Poin Babak Gugur (Playoffs)",
+      desc: "1/4 Final (8 Besar): maksimal 15 menit, cari 2 poin (Race to 2). Semifinal (4 Besar) & Perebutan Juara 3: maksimal 30 menit, cari 2 poin (Race to 2). Grand Final: maksimal 30 menit, cari 3 poin (Race to 3).",
     },
     {
       number: "05",
-      title: "Ketepatan Waktu & Walkover (WO)",
-      desc: "Pertandingan dimulai tepat waktu sesuai jadwal (pukul 18.00 - 20.00 WIB). Keterlambatan lebih dari 15 menit dari jadwal panggilan meja dinyatakan Walkover (WO) demi kelancaran rotasi meja.",
+      title: "Format Khusus Kategori Single Putri (2 Grup)",
+      desc: "Kategori Single Putri dibagi menjadi 2 Grup (Grup A & Grup B). Dua peringkat teratas (Juara & Runner-up) dari masing-masing grup berhak langsung lolos ke babak Semifinal (4 Besar).",
     },
     {
       number: "06",
+      title: "Tie-Break Skor Sama (Posisi 2 & 3)",
+      desc: "Apabila terjadi kesamaan skor/poin dan selisih bola pada perebutan posisi lolos (peringkat 2 & 3), maka akan diadakan pertandingan ulang (tie-break) dengan durasi waktu yang dipercepat.",
+    },
+    {
+      number: "07",
+      title: "Foul, Ball in Hand & Tidak Ada Max Foul",
+      desc: "Pelanggaran (cue ball masuk kantong, tidak menyentuh bola kelompok sendiri pertama kali, atau bola melompat keluar meja) memberikan hak Ball in Hand bagi lawan di seluruh permukaan meja. Tidak diberlakukan batas maksimal foul (aturan 3× foul langsung kalah tidak berlaku).",
+    },
+    {
+      number: "08",
+      title: "Jadwal, Toleransi Penggantian Atlet & Diskualifikasi",
+      desc: "Pukul 17.30 WIB dimulai dengan Ramah Tamah & Sosialisasi, lalu Start Pertandingan tepat pukul 18.00 WIB. Jika atlet berhalangan hadir, diberikan toleransi ganti orang maksimal 1 kali (1×) dari bidang yang sama. Apabila tidak hadir lebih dari 1 kali (> 1×), langsung dinyatakan Diskualifikasi.",
+    },
+    {
+      number: "09",
       title: "Sportivitas & Keputusan Panitia",
       desc: "Seluruh peserta wajib menjunjung tinggi etika sportivitas dan rasa kekeluargaan antar bidang Ganesha Operation. Keputusan wasit dan panitia pelaksana bersifat final dan mengikat.",
     },
@@ -166,7 +181,12 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
             <p className="font-black text-slate-900 text-xs leading-snug">
               Mulai Kamis, 3 Des 2026
             </p>
-            <p className="text-[11px] text-red-700 font-bold">Pukul 18.00 – 20.00 WIB</p>
+            <p className="text-[11px] text-slate-600 font-semibold leading-tight">
+              17.30 WIB: Ramah Tamah &amp; Sosialisasi
+            </p>
+            <p className="text-[11px] text-red-700 font-bold leading-tight">
+              18.00 WIB: Start Game (18.00 – 20.00 WIB)
+            </p>
           </div>
 
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-1">
@@ -335,13 +355,18 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-slate-900">Disiplin Waktu &amp; Batas Walkover (WO):</strong> Atlet wajib hadir di meja pertandingan 15 menit sebelum waktu tanding. Toleransi keterlambatan maksimal <strong>15 menit</strong> dari panggilan resmi wasit; apabila tidak hadir, kemenangan WO diberikan kepada lawan.
+                  <strong className="text-slate-900">Jadwal, Toleransi Penggantian &amp; Diskualifikasi:</strong> Ramah tamah &amp; sosialisasi dimulai pukul <strong>17.30 WIB</strong> dan <strong>Start Game pukul 18.00 WIB</strong>. Jika atlet berhalangan hadir, diberikan toleransi <strong>ganti orang maksimal 1×</strong> (dari bidang yang sama). Ketidakhadiran <strong>&gt; 1×</strong> langsung dinyatakan <strong>Diskualifikasi</strong>.
                 </span>
               </div>
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-slate-900">Aturan Teknis Pertandingan:</strong> Menggunakan bola 8 standar WPA, Race to 4 frame, break bergantian atau diputuskan lewat lag.
+                  <strong className="text-slate-900">Format Durasi, Poin &amp; Foul:</strong>
+                  <span className="block mt-1 space-y-0.5 text-slate-600 pl-2">
+                    • <strong>Babak Grup:</strong> Max <strong>15 menit</strong>; jika waktu habis, dihitung dari yang memasukkan bola paling banyak. Khusus <strong>Single Putri</strong> menggunakan <strong>2 Grup</strong> (top 2 langsung ke Semifinal). Jika skor posisi 2 &amp; 3 sama, dilakukan <strong>tanding ulang</strong> dengan waktu dipercepat.<br />
+                    • <strong>Babak Gugur:</strong> 1/4 Final max <strong>15 menit</strong> (cari <strong>2 poin</strong>), Semifinal max <strong>30 menit</strong> (cari <strong>2 poin</strong>), Grand Final max <strong>30 menit</strong> (cari <strong>3 poin</strong>).<br />
+                    • <strong>Tidak Ada Max Foul:</strong> Tidak diberlakukan batas maksimal foul.
+                  </span>
                 </span>
               </div>
               <div className="flex items-start gap-2">
@@ -386,7 +411,7 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
                 <Sparkles className="w-4 h-4 text-amber-600" />
                 <div>
                   <span className="text-[10px] font-bold text-slate-400 uppercase block">PIC Meja 6 &amp; Games:</span>
-                  <span className="font-black text-slate-900">Wildan Farid Afif &amp; Yudha Kusetyadi</span>
+                  <span className="font-black text-slate-900">Witno &amp; Karima</span>
                 </div>
               </div>
               <span className="text-[11px] font-bold text-amber-800 bg-amber-100/70 px-2.5 py-1 rounded-lg">
@@ -405,7 +430,7 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-slate-900">Antrean &amp; Kuota Percobaan:</strong> Demi keadilan bersama, setiap peserta mendapatkan kesempatan <strong>1 kali percobaan per sesi</strong> tantangan. Dilarang memonopoli atau menyerobot antrean.
+                  <strong className="text-slate-900">Nomor Antrian &amp; Kuota Percobaan:</strong> Peserta yang ingin bermain Mini Games di Meja 6 <strong>wajib mengambil Nomor Antrian di Meja Panitia</strong> terlebih dahulu. Demi keadilan bersama, setiap peserta mendapatkan kesempatan <strong>1 kali percobaan per sesi</strong> tantangan dan dilarang menyerobot antrean.
                 </span>
               </div>
               <div className="flex items-start gap-2">
