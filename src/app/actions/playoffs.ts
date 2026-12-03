@@ -5,6 +5,7 @@ import { BracketMatchNode, SingleEliminationBracket } from "@/types/tournament";
 import { LIQUIPEDIA_PLAYOFFS_DATA } from "@/lib/mock-data";
 import { getGroupStageDraws } from "./groupStage";
 import { syncPlayoffBracketWithGroups, isTwoGroupCategory } from "@/lib/tournament-calc";
+import { applyPlayoffSchedulePredictions } from "@/lib/schedule-generator";
 
 /**
  * Fetch Playoffs (Bracket) Data from Supabase for all categories,
@@ -23,9 +24,9 @@ export async function getPlayoffsData(): Promise<{
     console.warn("Could not load group stage for playoff sync:", e);
   }
 
-  const basePlayoffs: Record<string, SingleEliminationBracket> = {
-    ...LIQUIPEDIA_PLAYOFFS_DATA,
-  };
+  const basePlayoffs: Record<string, SingleEliminationBracket> = applyPlayoffSchedulePredictions(
+    LIQUIPEDIA_PLAYOFFS_DATA
+  );
 
   let isLive = false;
 
@@ -158,7 +159,7 @@ export async function savePlayoffsData(
         bracketData.grandFinal,
       ].filter(Boolean);
 
-      const rows = matches.map((m) => ({
+      const rowsWithSchedule = matches.map((m) => ({
         id: m.id.includes(cleanKey) ? m.id : `${cleanKey}-${m.id}`,
         category: catLabel,
         round_name: m.roundName,
@@ -168,12 +169,17 @@ export async function savePlayoffsData(
         team2_name: m.team2?.name || "TBD",
         team2_short: m.team2?.shortName || null,
         team2_score: m.team2?.score ?? 0,
-        race_to: m.raceTo || 4,
+        race_to: m.raceTo || 2,
         status:
           m.team1?.isWinner || m.team2?.isWinner || m.status === "completed"
             ? "completed"
             : m.status || "upcoming",
         winner: m.team1?.isWinner ? m.team1.name : m.team2?.isWinner ? m.team2.name : null,
+        table_number: m.tableNumber && m.tableNumber <= 5 ? m.tableNumber : null,
+        predicted_date: m.predictedDate || null,
+        predicted_day: m.predictedDay || null,
+        predicted_time: m.predictedTime || m.time || null,
+        predicted_play_at: m.predictedPlayAt || null,
       }));
 
       // Clean stale Quarterfinal rows from playoff_matches for 2-group categories (Single Putri)
@@ -187,7 +193,12 @@ export async function savePlayoffsData(
         } catch {}
       }
 
-      await supabase.from("playoff_matches").upsert(rows, { onConflict: "id" });
+      const { error: pmErr } = await supabase.from("playoff_matches").upsert(rowsWithSchedule, { onConflict: "id" });
+      if (pmErr) {
+        // Fallback if new schedule columns have not been added via SQL yet
+        const baseRows = rowsWithSchedule.map(({ table_number, predicted_date, predicted_day, predicted_time, predicted_play_at, ...rest }) => rest);
+        await supabase.from("playoff_matches").upsert(baseRows, { onConflict: "id" });
+      }
     } catch (e) {
       console.warn("Could not mirror to playoff_matches table:", e);
     }

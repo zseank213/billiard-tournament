@@ -25,7 +25,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { GroupStageData, GroupMatchItem, SingleEliminationBracket, BracketMatchNode } from "@/types/tournament";
-import { getGroupStageDraws, saveGroupStageDraw } from "@/app/actions/groupStage";
+import { getGroupStageDraws, saveGroupStageDraw, regenerateAllPredictedSchedules } from "@/app/actions/groupStage";
 import {
   recalculateGroupStandings,
   getCategoryGroupLetters,
@@ -314,6 +314,32 @@ export const LiveReportDashboard: React.FC = () => {
       }
     } catch (e: any) {
       setGroupErrorMsg(e?.message || "Terjadi kesalahan saat mereset.");
+    } finally {
+      setIsSavingGroup(false);
+    }
+  };
+
+  // Reset ALL groups in this category to 0 - 0
+  const handleRegenerateFiveTableSchedule = async () => {
+    const confirmGen = window.confirm(
+      "Generate ulang prediksi jadwal main 5 meja (Meja 1–5) untuk SEMUA kategori (Ganda, Single Putra, Single Putri) tanpa bentrok pemain?\n\nMeja 6 tetap khusus Mini Games."
+    );
+    if (!confirmGen) return;
+
+    setIsSavingGroup(true);
+    setGroupSuccessMsg("");
+    setGroupErrorMsg("");
+    try {
+      const res = await regenerateAllPredictedSchedules();
+      if (res.success && res.draws) {
+        setAllGroupsData(res.draws);
+        setGroupSuccessMsg(res.message);
+        setTimeout(() => setGroupSuccessMsg(""), 5000);
+      } else {
+        setGroupErrorMsg(res.message);
+      }
+    } catch (e: any) {
+      setGroupErrorMsg(e?.message || "Gagal membuat ulang prediksi jadwal.");
     } finally {
       setIsSavingGroup(false);
     }
@@ -872,6 +898,17 @@ export const LiveReportDashboard: React.FC = () => {
                   <div className="flex items-center gap-2 flex-wrap shrink-0">
                     <button
                       type="button"
+                      onClick={handleRegenerateFiveTableSchedule}
+                      disabled={isSavingGroup}
+                      className="px-3.5 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold rounded-xl transition-all border border-amber-200 flex items-center gap-1.5"
+                      title="Generate ulang prediksi jadwal 5 meja (Meja 1–5) bebas bentrok pemain"
+                    >
+                      <Clock className="w-3.5 h-3.5 text-amber-600" />
+                      <span>Auto-Jadwal 5 Meja</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={handleResetCurrentGroupScores}
                       disabled={isSavingGroup}
                       className="px-3.5 py-2.5 bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 text-xs font-bold rounded-xl transition-all border border-slate-200 hover:border-rose-300 flex items-center gap-1.5"
@@ -950,12 +987,20 @@ export const LiveReportDashboard: React.FC = () => {
                                 : "bg-slate-50/60 border-slate-200/80"
                             }`}
                           >
-                            <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-slate-400 mb-2">
-                              <span>Match #{mIdx + 1}</span>
+                            <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-slate-400 mb-2 gap-2 flex-wrap">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span>Match #{mIdx + 1}</span>
+                                {(m.time || m.predictedTime) && (
+                                  <span className="text-[10px] font-bold normal-case text-slate-600 bg-white px-2 py-0.5 rounded-md border border-slate-200 flex items-center gap-1">
+                                    <Clock className="w-3 h-3 text-red-500" />
+                                    <span>{m.time || m.predictedTime}</span>
+                                  </span>
+                                )}
+                              </div>
                               <div className="flex items-center gap-2">
-                                {/* Table Selector */}
+                                {/* Table Selector (Meja 1 - 5 only; Meja 6 reserved for Mini Games) */}
                                 <select
-                                  value={m.table || 1}
+                                  value={m.table && m.table <= 5 ? m.table : 1}
                                   onChange={(e) =>
                                     handleUpdateMatch(m.id, "table", parseInt(e.target.value, 10))
                                   }
@@ -966,7 +1011,6 @@ export const LiveReportDashboard: React.FC = () => {
                                   <option value={3}>Meja 3</option>
                                   <option value={4}>Meja 4</option>
                                   <option value={5}>Meja 5</option>
-                                  <option value={6}>Meja 6</option>
                                 </select>
 
                                 {/* Status Selector */}

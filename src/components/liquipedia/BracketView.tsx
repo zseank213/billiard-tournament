@@ -99,13 +99,28 @@ export const BracketView: React.FC = () => {
         }`}
       >
         {/* Match Header */}
-        <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-[10px] font-bold text-slate-500 gap-2">
-          <span className="uppercase tracking-wider font-extrabold leading-tight">
-            {match.roundName}
-          </span>
-          <span className="text-red-700 font-mono font-black shrink-0 px-2 py-0.5 rounded bg-red-50 border border-red-100">
-            Race to {match.raceTo || (isGrandFinal ? 3 : 2)}
-          </span>
+        <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-100 space-y-1">
+          <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 gap-2">
+            <span className="uppercase tracking-wider font-extrabold leading-tight">
+              {match.roundName}
+            </span>
+            <span className="text-red-700 font-mono font-black shrink-0 px-2 py-0.5 rounded bg-red-50 border border-red-100">
+              Race to {match.raceTo || (isGrandFinal ? 3 : 2)}
+            </span>
+          </div>
+          {(match.time || match.tableNumber) && (
+            <div className="flex items-center justify-between gap-1.5 text-[10px] font-semibold text-slate-500">
+              <span className="flex items-center gap-1 truncate">
+                <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                <span className="truncate">{match.time || match.predictedTime}</span>
+              </span>
+              {match.tableNumber && (
+                <span className="px-1.5 py-0.2 rounded bg-slate-900 text-white font-mono text-[9px] font-black shrink-0">
+                  Meja {match.tableNumber}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Team 1 Row */}

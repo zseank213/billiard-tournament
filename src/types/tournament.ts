@@ -92,6 +92,11 @@ export interface GroupStageData {
     time?: string;
     table?: number;
     winner?: string;
+    predictedDate?: string; // YYYY-MM-DD
+    predictedDay?: string; // e.g. "Hari 1 • Kamis, 3 Des 2026"
+    predictedTime?: string; // e.g. "18.00 – 18.15 WIB"
+    predictedPlayAt?: string; // ISO timestamptz
+    sessionNumber?: number; // 1..6
   }[];
 }
 
@@ -122,6 +127,10 @@ export interface BracketMatchNode {
   team2: BracketTeamSlot;
   tableNumber?: number;
   time?: string;
+  predictedDate?: string;
+  predictedDay?: string;
+  predictedTime?: string;
+  predictedPlayAt?: string;
   raceTo?: number;
   status: "completed" | "live" | "upcoming";
   nextMatchId?: string;

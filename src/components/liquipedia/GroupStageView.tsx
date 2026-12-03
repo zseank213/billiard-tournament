@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { ParticipantTeam, GroupStageData, GroupTeamStanding } from "@/types/tournament";
 import { getGroupStageDraws } from "@/app/actions/groupStage";
 import {
@@ -16,8 +16,11 @@ import {
   ShieldCheck,
   CheckCircle2,
   Calendar,
+  Clock,
   Sparkles,
   AlertCircle,
+  Search,
+  Gamepad2,
 } from "lucide-react";
 
 interface CategoryStageConfig {
@@ -34,6 +37,11 @@ export const STORAGE_KEY_ROULETTE = "ti_billiard_drawn_groups_v3_";
 export const GroupStageView: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [drawnGroupsMap, setDrawnGroupsMap] = useState<Record<string, GroupStageData[]>>({});
+  const [activeView, setActiveView] = useState<"standings" | "schedule">("standings");
+  const [selectedDay, setSelectedDay] = useState<string>("all");
+  const [selectedTableFilter, setSelectedTableFilter] = useState<number | "all">("all");
+  const [selectedCatFilter, setSelectedCatFilter] = useState<string>("all");
+  const [scheduleSearch, setScheduleSearch] = useState<string>("");
 
   const categories: CategoryStageConfig[] = [
     {
@@ -348,6 +356,21 @@ export const GroupStageView: React.FC = () => {
                     key={m.id}
                     className="p-2.5 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col justify-between text-xs hover:border-slate-300 transition-colors"
                   >
+                    {/* Predicted Schedule & Table Strip */}
+                    {(m.time || m.table) && (
+                      <div className="flex items-center justify-between gap-1.5 pb-1.5 mb-1.5 border-b border-slate-100 text-[10px]">
+                        <span className="flex items-center gap-1 text-slate-500 font-semibold truncate">
+                          <Clock className="w-3 h-3 text-red-500 shrink-0" />
+                          <span className="truncate">{m.time || m.predictedTime}</span>
+                        </span>
+                        {m.table && (
+                          <span className="px-1.5 py-0.2 rounded-md bg-slate-900 text-white font-mono text-[9px] font-black shrink-0">
+                            Meja {m.table}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
                     {/* Team 1 */}
                     <div
                       className={`flex items-center justify-between p-2 rounded-xl transition-colors ${
@@ -461,10 +484,131 @@ export const GroupStageView: React.FC = () => {
 
   const totalDrawn = Object.keys(drawnGroupsMap).length;
 
+  // Flatten all scheduled matches across all 3 categories for the 5-Table Schedule Matrix view
+  const allScheduledMatches = useMemo(() => {
+    const list: {
+      id: string;
+      categoryId: string;
+      categoryLabel: string;
+      groupShort: string;
+      team1: string;
+      p1: string;
+      team2: string;
+      p2: string;
+      score1: number;
+      score2: number;
+      status: string;
+      table: number;
+      predictedDay: string;
+      predictedDate: string;
+      predictedTime: string;
+      predictedPlayAt: string;
+      sessionNumber: number;
+      timeLabel: string;
+    }[] = [];
+
+    const catLabels: Record<string, string> = {
+      "ganda-putra": "Ganda",
+      "single-putra": "Single Putra",
+      "single-putri": "Single Putri",
+    };
+
+    (["ganda-putra", "single-putra", "single-putri"] as const).forEach((catId) => {
+      const groups = drawnGroupsMap[catId] || [];
+      groups.forEach((grp) => {
+        const pMap: Record<string, string> = {};
+        (grp.standings || []).forEach((st) => {
+          if (st.teamName && st.playerName) {
+            pMap[st.teamName.trim().toLowerCase()] = st.playerName.trim();
+          }
+        });
+        const grpShort = grp.groupName.split("—")[0].trim();
+
+        (grp.matches || []).forEach((m) => {
+          if (!m.team1 || !m.team2 || m.team1.includes("TBD") || m.team2.includes("TBD")) return;
+          if (!m.predictedDay && !m.time) return;
+          list.push({
+            id: m.id,
+            categoryId: catId,
+            categoryLabel: catLabels[catId],
+            groupShort: grpShort,
+            team1: m.team1,
+            p1: pMap[m.team1.trim().toLowerCase()] || "",
+            team2: m.team2,
+            p2: pMap[m.team2.trim().toLowerCase()] || "",
+            score1: m.score1 || 0,
+            score2: m.score2 || 0,
+            status: m.status || "upcoming",
+            table: m.table || 1,
+            predictedDay: m.predictedDay || "Jadwal Turnamen",
+            predictedDate: m.predictedDate || "",
+            predictedTime: m.predictedTime || m.time || "",
+            predictedPlayAt: m.predictedPlayAt || "",
+            sessionNumber: m.sessionNumber || 1,
+            timeLabel: m.time || m.predictedTime || "",
+          });
+        });
+      });
+    });
+
+    list.sort((a, b) => {
+      const tCmp = (a.predictedPlayAt || "").localeCompare(b.predictedPlayAt || "");
+      if (tCmp !== 0) return tCmp;
+      return a.table - b.table;
+    });
+
+    return list;
+  }, [drawnGroupsMap]);
+
+  const uniqueDays = useMemo(() => {
+    const map = new Map<string, { label: string; count: number }>();
+    allScheduledMatches.forEach((m) => {
+      const prev = map.get(m.predictedDay);
+      if (prev) prev.count += 1;
+      else map.set(m.predictedDay, { label: m.predictedDay, count: 1 });
+    });
+    return Array.from(map.values());
+  }, [allScheduledMatches]);
+
+  const filteredSchedule = useMemo(() => {
+    const q = scheduleSearch.trim().toLowerCase();
+    return allScheduledMatches.filter((m) => {
+      if (selectedDay !== "all" && m.predictedDay !== selectedDay) return false;
+      if (selectedTableFilter !== "all" && m.table !== selectedTableFilter) return false;
+      if (selectedCatFilter !== "all" && m.categoryId !== selectedCatFilter) return false;
+      if (q) {
+        const hay = `${m.team1} ${m.p1} ${m.team2} ${m.p2} ${m.groupShort} ${m.categoryLabel}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [allScheduledMatches, selectedDay, selectedTableFilter, selectedCatFilter, scheduleSearch]);
+
+  const groupedByDayAndSession = useMemo(() => {
+    const dayMap = new Map<
+      string,
+      Map<string, typeof filteredSchedule>
+    >();
+    filteredSchedule.forEach((m) => {
+      if (!dayMap.has(m.predictedDay)) dayMap.set(m.predictedDay, new Map());
+      const sessMap = dayMap.get(m.predictedDay)!;
+      const sessKey = `Sesi ${m.sessionNumber} • ${m.predictedTime}`;
+      if (!sessMap.has(sessKey)) sessMap.set(sessKey, []);
+      sessMap.get(sessKey)!.push(m);
+    });
+    return Array.from(dayMap.entries()).map(([dayLabel, sessMap]) => ({
+      dayLabel,
+      sessions: Array.from(sessMap.entries()).map(([sessionLabel, matches]) => ({
+        sessionLabel,
+        matches,
+      })),
+    }));
+  }, [filteredSchedule]);
+
   return (
-    <div className="space-y-10 w-full min-w-0 max-w-full">
+    <div className="space-y-8 w-full min-w-0 max-w-full">
       {/* Top Header Banner */}
-      <div className="p-5 sm:p-7 rounded-3xl bg-white border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-5">
+      <div className="p-5 sm:p-7 rounded-3xl bg-white border border-slate-200 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div className="space-y-1.5 max-w-2xl">
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-2xl sm:text-3xl font-black text-slate-900 uppercase tracking-tight">
@@ -483,8 +627,36 @@ export const GroupStageView: React.FC = () => {
             )}
           </div>
           <p className="text-xs sm:text-sm text-slate-500 leading-relaxed font-medium">
-            Klasemen babak penyisihan <strong>4 grup (A, B, C, D)</strong> untuk Ganda &amp; Single Putra (lolos ke 8 Besar), serta <strong>2 grup (A &amp; B)</strong> khusus Single Putri (top 2 langsung lolos ke Semifinal 4 Besar).
+            Klasemen babak penyisihan <strong>4 grup (A, B, C, D)</strong> untuk Ganda &amp; Single Putra (lolos ke 8 Besar), serta <strong>2 grup (A &amp; B)</strong> khusus Single Putri (top 2 langsung lolos ke Semifinal 4 Besar). Seluruh pertandingan berjalan paralel di <strong>Meja 1 – 5</strong>, sedangkan <strong>Meja 6</strong> khusus Mini Games &amp; Doorprize.
           </p>
+        </div>
+
+        {/* View Mode Switcher: Klasemen vs Prediksi Jadwal 5 Meja */}
+        <div className="flex items-center p-1 rounded-2xl bg-slate-100 border border-slate-200 self-start lg:self-center shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveView("standings")}
+            className={`px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all ${
+              activeView === "standings"
+                ? "bg-white text-slate-900 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <TableProperties className="w-3.5 h-3.5 text-red-600" />
+            <span>Klasemen &amp; Grup</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveView("schedule")}
+            className={`px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all ${
+              activeView === "schedule"
+                ? "bg-red-600 text-white shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <Calendar className="w-3.5 h-3.5" />
+            <span>Prediksi Jadwal 5 Meja ({allScheduledMatches.length})</span>
+          </button>
         </div>
       </div>
 
@@ -504,6 +676,221 @@ export const GroupStageView: React.FC = () => {
               </div>
             </div>
           ))}
+        </div>
+      ) : activeView === "schedule" ? (
+        /* ============================================================== */
+        /* VIEW 2: PREDIKSI JADWAL MAIN 5 MEJA PARALEL + MEJA 6 MINIGAME */
+        /* ============================================================== */
+        <div className="space-y-6">
+          {/* Technical Allocation Banner: 5 Match Tables + Table 6 Mini Games */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
+            <div className="lg:col-span-2 p-4 sm:p-5 rounded-3xl bg-white border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-red-700 bg-red-50 px-2.5 py-0.5 rounded-full border border-red-200">
+                    5 Meja Paralel • 0 Bentrok Pemain
+                  </span>
+                  <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full">
+                    Max 15 Menit / Match • 6 Sesi / Hari (18.00 – 19.30 WIB)
+                  </span>
+                </div>
+                <h3 className="text-base sm:text-lg font-black text-slate-900">
+                  Prediksi Jadwal Pertandingan Meja 1 – 5
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Meja 1–2 prioritas <strong>Ganda</strong>, Meja 3–4 prioritas <strong>Single Putra</strong>, Meja 5 prioritas <strong>Single Putri</strong> sehingga semua kategori berjalan serentak setiap hari tanpa bentrok atlet.
+                </p>
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-amber-50 to-orange-50/70 border border-amber-300/90 shadow-2xs flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <Gamepad2 className="w-5 h-5" />
+              </div>
+              <div className="space-y-0.5">
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-800">
+                  Meja 6 — Non-Turnamen
+                </span>
+                <p className="text-sm font-black text-amber-950">
+                  Arena Mini Games &amp; Doorprize
+                </p>
+                <p className="text-[11px] text-amber-900/80 font-medium leading-snug">
+                  Berjalan terus selama turnamen (17.30 – 19.30 WIB). PIC: <strong>Witno &amp; Karima</strong>. Ambil nomor antrian di meja panitia!
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Filters Bar */}
+          <div className="p-4 sm:p-5 rounded-3xl bg-white border border-slate-200 shadow-2xs space-y-4">
+            <div className="flex flex-col md:flex-row gap-3">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={scheduleSearch}
+                  onChange={(e) => setScheduleSearch(e.target.value)}
+                  placeholder="Cari nama atlet atau nama bidang (misal: Rangga, Alwin, Putri, Akuntansi)..."
+                  className="w-full pl-10 pr-4 py-2.5 text-xs font-medium rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:bg-white focus:border-red-500"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <select
+                  value={selectedCatFilter}
+                  onChange={(e) => setSelectedCatFilter(e.target.value)}
+                  className="px-3 py-2.5 text-xs font-bold rounded-xl bg-slate-50 border border-slate-200 text-slate-700 focus:outline-none focus:border-red-500"
+                >
+                  <option value="all">Semua Kategori</option>
+                  <option value="ganda-putra">Ganda (Campuran)</option>
+                  <option value="single-putra">Single Putra</option>
+                  <option value="single-putri">Single Putri</option>
+                </select>
+
+                <select
+                  value={selectedTableFilter === "all" ? "all" : String(selectedTableFilter)}
+                  onChange={(e) =>
+                    setSelectedTableFilter(e.target.value === "all" ? "all" : parseInt(e.target.value, 10))
+                  }
+                  className="px-3 py-2.5 text-xs font-bold rounded-xl bg-slate-50 border border-slate-200 text-slate-700 focus:outline-none focus:border-red-500"
+                >
+                  <option value="all">Semua Meja (1–5)</option>
+                  <option value="1">Meja 1 (PJ: Fajar &amp; Syaifal)</option>
+                  <option value="2">Meja 2 (PJ: Roy &amp; Eko)</option>
+                  <option value="3">Meja 3 (PJ: Rifki &amp; Ariq)</option>
+                  <option value="4">Meja 4 (PJ: Alif &amp; Dwiky)</option>
+                  <option value="5">Meja 5 (PJ: Dzakiy &amp; Raihan)</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Day Filter Pills */}
+            <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setSelectedDay("all")}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  selectedDay === "all"
+                    ? "bg-slate-900 text-white shadow-xs"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                Semua Hari ({allScheduledMatches.length})
+              </button>
+              {uniqueDays.map((d) => (
+                <button
+                  key={d.label}
+                  type="button"
+                  onClick={() => setSelectedDay(d.label)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                    selectedDay === d.label
+                      ? "bg-red-600 text-white shadow-xs"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  {d.label.replace(" 2026", "")} ({d.count})
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Schedule Matrix Grouped by Day & Session */}
+          {groupedByDayAndSession.length === 0 ? (
+            <div className="p-10 text-center bg-white rounded-3xl border border-slate-200 text-slate-500 text-xs font-semibold">
+              Tidak ada pertandingan yang cocok dengan filter pencarian.
+            </div>
+          ) : (
+            <div className="space-y-8">
+              {groupedByDayAndSession.map((dayBlock) => (
+                <div
+                  key={dayBlock.dayLabel}
+                  className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden"
+                >
+                  <div className="p-4 sm:p-5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <Calendar className="w-4 h-4 text-red-400" />
+                      <h4 className="font-black text-sm sm:text-base tracking-tight">
+                        {dayBlock.dayLabel}
+                      </h4>
+                    </div>
+                    <span className="text-[11px] font-bold text-slate-300 bg-white/10 px-3 py-1 rounded-full">
+                      17.30 Ramah Tamah • 18.00 – 19.30 WIB Pertandingan
+                    </span>
+                  </div>
+
+                  <div className="divide-y divide-slate-100">
+                    {dayBlock.sessions.map((sess) => (
+                      <div key={sess.sessionLabel} className="p-4 sm:p-5 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-black text-red-700 bg-red-50 px-3 py-1 rounded-full border border-red-200 flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>{sess.sessionLabel}</span>
+                          </span>
+                          <span className="text-[11px] font-bold text-slate-400">
+                            {sess.matches.length} Meja Aktif
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3">
+                          {sess.matches.map((m) => (
+                            <div
+                              key={m.id}
+                              className="p-3 rounded-2xl bg-slate-50/80 border border-slate-200/90 flex flex-col justify-between space-y-2 hover:border-slate-300 transition-colors"
+                            >
+                              <div className="flex items-center justify-between gap-1.5">
+                                <span className="px-2 py-0.5 rounded-lg bg-slate-900 text-white font-mono text-[10px] font-black">
+                                  Meja {m.table}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-lg text-[10px] font-black border ${
+                                    m.categoryId === "ganda-putra"
+                                      ? "bg-red-50 text-red-700 border-red-200"
+                                      : m.categoryId === "single-putra"
+                                      ? "bg-amber-50 text-amber-800 border-amber-200"
+                                      : "bg-rose-50 text-rose-700 border-rose-200"
+                                  }`}
+                                >
+                                  {m.categoryLabel} • {m.groupShort}
+                                </span>
+                              </div>
+
+                              <div className="space-y-1.5 text-xs">
+                                <div className="p-2 rounded-xl bg-white border border-slate-200/70">
+                                  <p className="font-bold text-slate-900 truncate" title={m.team1}>
+                                    {m.team1}
+                                  </p>
+                                  {m.p1 && (
+                                    <p className="text-[10px] font-semibold text-red-700 truncate mt-0.5" title={m.p1}>
+                                      {m.p1}
+                                    </p>
+                                  )}
+                                </div>
+
+                                <div className="text-center text-[9px] font-black text-slate-400 uppercase tracking-widest">
+                                  vs
+                                </div>
+
+                                <div className="p-2 rounded-xl bg-white border border-slate-200/70">
+                                  <p className="font-bold text-slate-900 truncate" title={m.team2}>
+                                    {m.team2}
+                                  </p>
+                                  {m.p2 && (
+                                    <p className="text-[10px] font-semibold text-red-700 truncate mt-0.5" title={m.p2}>
+                                      {m.p2}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       ) : (
         /* Sequential Continuous Display for all 3 Categories */
