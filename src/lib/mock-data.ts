@@ -4,7 +4,7 @@ export const TOURNAMENT_CONFIG: TournamentInfo = {
   name: "TI BILLIARD CUP 2026",
   tagline: "Turnamen Biliar Bola 8 Antar Bidang — Ganesha Operation",
   date_range: "Mulai Kamis, 03 Desember 2026",
-  match_time: "Pukul 17.30 – 19.30 WIB (17.30 Ramah Tamah & Sosialisasi • 18.00 Start Game)",
+  match_time: "Sen–Jum 18.00–20.00 WIB (17.30 Ramah Tamah) • Sabtu 17.00–19.00 WIB",
   technical_meeting: "Rabu, 02 Desember 2026 (Pukul 17.00 WIB)",
   registration_deadline: "Rabu, 02 Desember 2026 (Pukul 17.00 WIB)",
   venue: "Greenlight Cafe & Billiard",
@@ -277,7 +277,7 @@ export const TOURNAMENT_RULES = [
   },
   {
     title: "Jadwal Penting & Technical Meeting",
-    desc: "Batas akhir pendaftaran & Technical Meeting pada Rabu, 2 Desember 2026 Pukul 17.00 WIB (GO PW 31, Ruang MTI). Pertandingan dimulai Kamis, 3 Desember 2026 Pukul 17.30 – 19.30 WIB (17.30 Ramah Tamah & Sosialisasi, 18.00 Start Game).",
+    desc: "Batas akhir pendaftaran & Technical Meeting pada Rabu, 2 Desember 2026 Pukul 17.00 WIB (GO PW 31, Ruang MTI). Pertandingan dimulai Kamis, 3 Desember 2026: Senin–Jumat pukul 18.00 – 20.00 WIB (17.30 Ramah Tamah & Sosialisasi) dan khusus Sabtu pukul 17.00 – 19.00 WIB.",
   },
   {
     title: "Lokasi Pertandingan Resmi",

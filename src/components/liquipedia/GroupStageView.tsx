@@ -692,7 +692,7 @@ export const GroupStageView: React.FC = () => {
                     5 Meja Paralel • 0 Bentrok Pemain
                   </span>
                   <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full">
-                    Max 15 Menit / Match • 6 Sesi / Hari (18.00 – 19.30 WIB)
+                    Max 15 Menit / Match • 8 Sesi / Hari (Sen–Jum 18.00–20.00 • Sabtu 17.00–19.00 WIB)
                   </span>
                 </div>
                 <h3 className="text-base sm:text-lg font-black text-slate-900">
@@ -718,7 +718,7 @@ export const GroupStageView: React.FC = () => {
                   Arena Mini Games &amp; Doorprize
                 </p>
                 <p className="text-[11px] text-amber-900/80 font-medium leading-snug">
-                  Berjalan terus selama turnamen (17.30 – 19.30 WIB). PIC: <strong>Witno &amp; Karima</strong>. Ambil nomor antrian di meja panitia!
+                  Berjalan terus selama turnamen (Sen–Jum 17.30–20.00 • Sabtu 17.00–19.00 WIB). PIC: <strong>Witno &amp; Karima</strong>. Ambil nomor antrian di meja panitia!
                 </p>
               </div>
             </div>
@@ -942,7 +942,9 @@ export const GroupStageView: React.FC = () => {
                         </h4>
                       </div>
                       <span className="text-[11px] font-bold text-slate-300 bg-white/10 px-3 py-1 rounded-full">
-                        17.30 Ramah Tamah • 18.00 – 19.30 WIB Pertandingan • Meja 6 Mini Games
+                        {dayBlock.dayLabel.includes("Sabtu")
+                          ? "Khusus Sabtu: 17.00 – 19.00 WIB Pertandingan • Meja 6 Mini Games"
+                          : "17.30 Ramah Tamah • 18.00 – 20.00 WIB Pertandingan • Meja 6 Mini Games"}
                       </span>
                     </div>
 

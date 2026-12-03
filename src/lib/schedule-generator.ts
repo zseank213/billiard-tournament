@@ -35,24 +35,24 @@ export interface FlattenedScheduledMatch {
   score2: number;
 }
 
-// Official match days (Weekdays Mon-Fri starting Kamis, 3 Desember 2026)
+// Official match days (Senin-Jumat 18.00-20.00 WIB, Sabtu 17.00-19.00 WIB, Minggu libur)
 export const TOURNAMENT_MATCH_DAYS: {
   dayNumber: number;
   dateISO: string;
   dayLabel: string;
   shortDayLabel: string;
+  isSaturday?: boolean;
 }[] = [
   { dayNumber: 1, dateISO: "2026-12-03", dayLabel: "Hari 1 • Kamis, 3 Des 2026", shortDayLabel: "Kamis, 3 Des" },
   { dayNumber: 2, dateISO: "2026-12-04", dayLabel: "Hari 2 • Jumat, 4 Des 2026", shortDayLabel: "Jumat, 4 Des" },
-  { dayNumber: 3, dateISO: "2026-12-07", dayLabel: "Hari 3 • Senin, 7 Des 2026", shortDayLabel: "Senin, 7 Des" },
-  { dayNumber: 4, dateISO: "2026-12-08", dayLabel: "Hari 4 • Selasa, 8 Des 2026", shortDayLabel: "Selasa, 8 Des" },
-  { dayNumber: 5, dateISO: "2026-12-09", dayLabel: "Hari 5 • Rabu, 9 Des 2026", shortDayLabel: "Rabu, 9 Des" },
-  { dayNumber: 6, dateISO: "2026-12-10", dayLabel: "Hari 6 • Kamis, 10 Des 2026", shortDayLabel: "Kamis, 10 Des" },
-  { dayNumber: 7, dateISO: "2026-12-11", dayLabel: "Hari 7 (Final) • Jumat, 11 Des 2026", shortDayLabel: "Jumat, 11 Des" },
-  { dayNumber: 8, dateISO: "2026-12-14", dayLabel: "Hari 8 • Senin, 14 Des 2026", shortDayLabel: "Senin, 14 Des" },
+  { dayNumber: 3, dateISO: "2026-12-05", dayLabel: "Hari 3 • Sabtu, 5 Des 2026", shortDayLabel: "Sabtu, 5 Des", isSaturday: true },
+  { dayNumber: 4, dateISO: "2026-12-07", dayLabel: "Hari 4 • Senin, 7 Des 2026", shortDayLabel: "Senin, 7 Des" },
+  { dayNumber: 5, dateISO: "2026-12-08", dayLabel: "Hari 5 • Selasa, 8 Des 2026", shortDayLabel: "Selasa, 8 Des" },
+  { dayNumber: 6, dateISO: "2026-12-09", dayLabel: "Hari 6 (Final) • Rabu, 9 Des 2026", shortDayLabel: "Rabu, 9 Des" },
+  { dayNumber: 7, dateISO: "2026-12-10", dayLabel: "Hari 7 • Kamis, 10 Des 2026", shortDayLabel: "Kamis, 10 Des" },
 ];
 
-// 6 sessions of 15 minutes each per day (18.00 - 19.30 WIB)
+// Senin - Jumat: 8 sessions of 15 minutes each (18.00 - 20.00 WIB)
 export const DAILY_GROUP_SESSIONS: {
   sessionNumber: number;
   startTime: string;
@@ -65,6 +65,25 @@ export const DAILY_GROUP_SESSIONS: {
   { sessionNumber: 4, startTime: "18:45", endTime: "19:00", timeRangeLabel: "18.45 – 19.00 WIB" },
   { sessionNumber: 5, startTime: "19:00", endTime: "19:15", timeRangeLabel: "19.00 – 19.15 WIB" },
   { sessionNumber: 6, startTime: "19:15", endTime: "19:30", timeRangeLabel: "19.15 – 19.30 WIB" },
+  { sessionNumber: 7, startTime: "19:30", endTime: "19:45", timeRangeLabel: "19.30 – 19.45 WIB" },
+  { sessionNumber: 8, startTime: "19:45", endTime: "20:00", timeRangeLabel: "19.45 – 20.00 WIB" },
+];
+
+// Khusus Sabtu: 8 sessions of 15 minutes each (17.00 - 19.00 WIB)
+export const SATURDAY_GROUP_SESSIONS: {
+  sessionNumber: number;
+  startTime: string;
+  endTime: string;
+  timeRangeLabel: string;
+}[] = [
+  { sessionNumber: 1, startTime: "17:00", endTime: "17:15", timeRangeLabel: "17.00 – 17.15 WIB" },
+  { sessionNumber: 2, startTime: "17:15", endTime: "17:30", timeRangeLabel: "17.15 – 17.30 WIB" },
+  { sessionNumber: 3, startTime: "17:30", endTime: "17:45", timeRangeLabel: "17.30 – 17.45 WIB" },
+  { sessionNumber: 4, startTime: "17:45", endTime: "18:00", timeRangeLabel: "17.45 – 18.00 WIB" },
+  { sessionNumber: 5, startTime: "18:00", endTime: "18:15", timeRangeLabel: "18.00 – 18.15 WIB" },
+  { sessionNumber: 6, startTime: "18:15", endTime: "18:30", timeRangeLabel: "18.15 – 18.30 WIB" },
+  { sessionNumber: 7, startTime: "18:30", endTime: "18:45", timeRangeLabel: "18.30 – 18.45 WIB" },
+  { sessionNumber: 8, startTime: "18:45", endTime: "19:00", timeRangeLabel: "18.45 – 19.00 WIB" },
 ];
 
 export const ACTIVE_MATCH_TABLES = [1, 2, 3, 4, 5] as const;
@@ -208,10 +227,11 @@ export function generateFiveTableGroupSchedule(
     5: ["single-putri", "ganda-putra", "single-putra"],
   };
 
-  // Build chronological slots (Day 1..8 × Session 1..6)
+  // Build chronological slots (Weekday 18.00-20.00 WIB, Saturday 17.00-19.00 WIB)
   const slots: ScheduleSlotMeta[] = [];
   for (const day of TOURNAMENT_MATCH_DAYS) {
-    for (const sess of DAILY_GROUP_SESSIONS) {
+    const daySessions = day.isSaturday ? SATURDAY_GROUP_SESSIONS : DAILY_GROUP_SESSIONS;
+    for (const sess of daySessions) {
       slots.push({
         dayNumber: day.dayNumber,
         dateISO: day.dateISO,
@@ -376,39 +396,40 @@ export function applyPlayoffSchedulePredictions(
     JSON.stringify(playoffsByCategory || {})
   );
 
-  // Day 6: Kamis, 10 Des 2026 — 1/4 Final (8 Besar, Max 15 mnt, Race to 2)
-  // Setelah 24 match sisa Babak Grup selesai (18.00 - 19.15 WIB):
+  // Day 5: Selasa, 8 Des 2026 — 1/4 Final (8 Besar, Max 15 mnt, Race to 2)
+  // Setelah 14 match sisa Babak Grup selesai (18.00 - 18.45 WIB) + slot cadangan Tie-Break (18.45 - 19.15 WIB):
   // Sesi 6 (19.15 - 19.30 WIB): Ganda QF 1..4 on Meja 1..4
   // Sesi 7 (19.30 - 19.45 WIB): Single Putra QF 1..4 on Meja 1..4
   if (cloned["ganda-putra"]?.quarterfinals) {
     cloned["ganda-putra"].quarterfinals.forEach((qf, idx) => {
       qf.tableNumber = idx + 1;
-      qf.predictedDate = "2026-12-10";
-      qf.predictedDay = "Hari 6 • Kamis, 10 Des 2026";
+      qf.predictedDate = "2026-12-08";
+      qf.predictedDay = "Hari 5 • Selasa, 8 Des 2026";
       qf.predictedTime = "19.15 – 19.30 WIB";
-      qf.predictedPlayAt = "2026-12-10T19:15:00+07:00";
-      qf.time = "Kamis, 10 Des • 19.15 – 19.30 WIB";
+      qf.predictedPlayAt = "2026-12-08T19:15:00+07:00";
+      qf.time = "Selasa, 8 Des • 19.15 – 19.30 WIB";
     });
   }
 
   if (cloned["single-putra"]?.quarterfinals) {
     cloned["single-putra"].quarterfinals.forEach((qf, idx) => {
       qf.tableNumber = idx + 1;
-      qf.predictedDate = "2026-12-10";
-      qf.predictedDay = "Hari 6 • Kamis, 10 Des 2026";
+      qf.predictedDate = "2026-12-08";
+      qf.predictedDay = "Hari 5 • Selasa, 8 Des 2026";
       qf.predictedTime = "19.30 – 19.45 WIB";
-      qf.predictedPlayAt = "2026-12-10T19:30:00+07:00";
-      qf.time = "Kamis, 10 Des • 19.30 – 19.45 WIB";
+      qf.predictedPlayAt = "2026-12-08T19:30:00+07:00";
+      qf.time = "Selasa, 8 Des • 19.30 – 19.45 WIB";
     });
   }
 
-  // Day 7 (Final Day): Jumat, 11 Des 2026 — Semifinal (30 mnt, Race to 2), Bronze (30 mnt, Race to 2), Grand Final (30 mnt, Race to 3)
+  // Day 6 (Final Day): Rabu, 9 Des 2026 — Semifinal (30 mnt, Race to 2), Bronze (30 mnt, Race to 2), Grand Final (30 mnt, Race to 3)
   // Batch 1 (18.00 - 18.30 WIB):
   //   Meja 1: Ganda SF 1, Meja 2: Ganda SF 2, Meja 3: Single Putra SF 1, Meja 4: Single Putra SF 2, Meja 5: Single Putri SF 1
   // Batch 2 (18.30 - 19.00 WIB):
   //   Meja 1: Single Putri SF 2, Meja 2: Ganda Bronze Match, Meja 3: Single Putra Bronze Match
   // Batch 3 (19.00 - 19.30 WIB — GRAND FINAL SERENTAK!):
   //   Meja 1: Ganda Grand Final, Meja 2: Single Putra Grand Final, Meja 3: Single Putri Grand Final, Meja 4: Single Putri Bronze Match
+  // 19.30 - 20.00 WIB: Penutupan & Penyerahan Piala/Hadiah!
 
   const setSlot = (
     node: any,
@@ -418,11 +439,11 @@ export function applyPlayoffSchedulePredictions(
   ) => {
     if (!node) return;
     node.tableNumber = table;
-    node.predictedDate = "2026-12-11";
-    node.predictedDay = "Hari 7 (Final) • Jumat, 11 Des 2026";
+    node.predictedDate = "2026-12-09";
+    node.predictedDay = "Hari 6 (Final) • Rabu, 9 Des 2026";
     node.predictedTime = timeRange;
-    node.predictedPlayAt = `2026-12-11T${startHourMin}:00+07:00`;
-    node.time = `Jumat, 11 Des • ${timeRange}`;
+    node.predictedPlayAt = `2026-12-09T${startHourMin}:00+07:00`;
+    node.time = `Rabu, 9 Des • ${timeRange}`;
   };
 
   if (cloned["ganda-putra"]) {

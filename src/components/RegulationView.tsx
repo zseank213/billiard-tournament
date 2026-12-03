@@ -125,7 +125,7 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
     {
       number: "09",
       title: "Ketepatan Waktu, Toleransi Pergantian & WO / Diskualifikasi",
-      desc: "Rangkaian acara dibuka pukul 17.30 WIB (ramah tamah & sosialisasi) dan Start Game pukul 18.00 WIB (s/d 19.30 WIB). Toleransi keterlambatan maksimal 5 menit dari panggilan resmi wasit meja (lewat batas dinyatakan WO). Jika atlet berhalangan hadir, diberikan toleransi ganti orang maksimal 1× dari bidang yang sama; apabila tidak hadir lebih dari 1× (> 1×), langsung dinyatakan Diskualifikasi.",
+      desc: "Senin–Jumat dibuka pukul 17.30 WIB (ramah tamah & sosialisasi) dan pertandingan pukul 18.00 – 20.00 WIB; khusus Sabtu pukul 17.00 – 19.00 WIB. Toleransi keterlambatan maksimal 5 menit dari panggilan resmi wasit meja (lewat batas dinyatakan WO). Jika atlet berhalangan hadir, diberikan toleransi ganti orang maksimal 1× dari bidang yang sama; apabila tidak hadir lebih dari 1× (> 1×), langsung dinyatakan Diskualifikasi.",
     },
     {
       number: "10",
@@ -187,10 +187,10 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
               Mulai Kamis, 3 Des 2026
             </p>
             <p className="text-[11px] text-slate-600 font-semibold leading-tight">
-              Pukul 17.30 – 19.30 WIB
+              Sen–Jum: 17.30 Ramah Tamah • 18.00 – 20.00 WIB
             </p>
             <p className="text-[11px] text-red-700 font-bold leading-tight">
-              17.30 Ramah Tamah &amp; Sosialisasi • 18.00 Start Game
+              Sabtu: Pukul 17.00 – 19.00 WIB
             </p>
           </div>
 
