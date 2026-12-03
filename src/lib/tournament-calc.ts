@@ -11,6 +11,23 @@ export function isTwoGroupCategory(categoryKey: string): boolean {
 }
 
 /**
+ * Return defending champion title if the athlete is a previous edition champion
+ */
+export function getDefendingChampionBadge(playerName?: string, explicitTitle?: string): {
+  full: string;
+  short: string;
+} | null {
+  if (explicitTitle) {
+    return { full: explicitTitle, short: "Juara 2025" };
+  }
+  const clean = (playerName || "").toLowerCase().trim();
+  if (clean.includes("hotmar")) {
+    return { full: "Juara TI Billiard Cup 2025", short: "Juara 2025" };
+  }
+  return null;
+}
+
+/**
  * Get active group letters for a category:
  * - single-putri: ["A", "B"] (2 Grup -> Semifinal 4 Besar)
  * - ganda-putra & single-putra: ["A", "B", "C", "D"] (4 Grup -> Quarterfinal 8 Besar)

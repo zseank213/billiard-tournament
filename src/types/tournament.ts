@@ -75,6 +75,7 @@ export interface GroupTeamStanding {
   points: number;
   status?: "playoffs" | "qualified" | "eliminated" | "upper" | "lower" | null;
   playerName?: string;
+  championTitle?: string;
 }
 
 export interface GroupStageData {

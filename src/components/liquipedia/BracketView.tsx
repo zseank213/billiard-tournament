@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { LIQUIPEDIA_PLAYOFFS_DATA } from "@/lib/mock-data";
 import { BracketMatchNode, SingleEliminationBracket } from "@/types/tournament";
 import { getPlayoffsData } from "@/app/actions/playoffs";
+import { getDefendingChampionBadge } from "@/lib/tournament-calc";
 import {
   Trophy,
   Info,
@@ -146,17 +147,28 @@ export const BracketView: React.FC = () => {
               {match.team1.name}
             </span>
             {match.team1.playerName && (
-              <span
-                className={`truncate text-[10px] leading-tight mt-0.5 ${
-                  match.team1.isWinner
-                    ? "font-bold text-emerald-700"
-                    : match.team2.isWinner
-                    ? "text-slate-400"
-                    : "font-semibold text-red-600"
-                }`}
-              >
-                {match.team1.playerName}
-              </span>
+              <div className="flex items-center gap-1 mt-0.5 min-w-0">
+                <span
+                  className={`truncate text-[10px] leading-tight ${
+                    match.team1.isWinner
+                      ? "font-bold text-emerald-700"
+                      : match.team2.isWinner
+                      ? "text-slate-400"
+                      : "font-semibold text-red-600"
+                  }`}
+                >
+                  {match.team1.playerName}
+                </span>
+                {getDefendingChampionBadge(match.team1.playerName) && (
+                  <span
+                    title="Juara TI Billiard Cup 2025"
+                    className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[8px] font-black uppercase shrink-0"
+                  >
+                    <Trophy className="w-2.5 h-2.5 text-amber-600 fill-amber-500" />
+                    <span>Juara 2025</span>
+                  </span>
+                )}
+              </div>
             )}
           </div>
           <div className="flex items-center gap-1.5 shrink-0 pl-2">
@@ -197,17 +209,28 @@ export const BracketView: React.FC = () => {
               {match.team2.name}
             </span>
             {match.team2.playerName && (
-              <span
-                className={`truncate text-[10px] leading-tight mt-0.5 ${
-                  match.team2.isWinner
-                    ? "font-bold text-emerald-700"
-                    : match.team1.isWinner
-                    ? "text-slate-400"
-                    : "font-semibold text-red-600"
-                }`}
-              >
-                {match.team2.playerName}
-              </span>
+              <div className="flex items-center gap-1 mt-0.5 min-w-0">
+                <span
+                  className={`truncate text-[10px] leading-tight ${
+                    match.team2.isWinner
+                      ? "font-bold text-emerald-700"
+                      : match.team1.isWinner
+                      ? "text-slate-400"
+                      : "font-semibold text-red-600"
+                  }`}
+                >
+                  {match.team2.playerName}
+                </span>
+                {getDefendingChampionBadge(match.team2.playerName) && (
+                  <span
+                    title="Juara TI Billiard Cup 2025"
+                    className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[8px] font-black uppercase shrink-0"
+                  >
+                    <Trophy className="w-2.5 h-2.5 text-amber-600 fill-amber-500" />
+                    <span>Juara 2025</span>
+                  </span>
+                )}
+              </div>
             )}
           </div>
           <div className="flex items-center gap-1.5 shrink-0 pl-2">

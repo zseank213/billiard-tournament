@@ -7,6 +7,7 @@ import {
   getCategoryGroupLetters,
   generateRoundRobinPairs,
   isTwoGroupCategory,
+  getDefendingChampionBadge,
 } from "@/lib/tournament-calc";
 import {
   Trophy,
@@ -270,9 +271,20 @@ export const GroupStageView: React.FC = () => {
                             {st.teamName}
                           </p>
                           {st.playerName && (
-                            <p className="text-[10px] text-red-700 font-semibold mt-0.5 line-clamp-1 break-words">
-                              {st.playerName}
-                            </p>
+                            <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                              <p className="text-[10px] text-red-700 font-semibold line-clamp-1 break-words">
+                                {st.playerName}
+                              </p>
+                              {getDefendingChampionBadge(st.playerName, st.championTitle) && (
+                                <span
+                                  title="Juara TI Billiard Cup 2025"
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase tracking-wider shrink-0 shadow-2xs"
+                                >
+                                  <Trophy className="w-2.5 h-2.5 text-amber-600 fill-amber-500 shrink-0" />
+                                  <span>Juara TI Billiard Cup 2025</span>
+                                </span>
+                              )}
+                            </div>
                           )}
                         </div>
                       )}
@@ -396,18 +408,29 @@ export const GroupStageView: React.FC = () => {
                           {m.team1}
                         </span>
                         {p1 && (
-                          <span
-                            className={`truncate text-[10px] block leading-tight mt-0.5 ${
-                              isTeam1Winner
-                                ? "text-emerald-700 font-bold"
-                                : isTeam2Winner
-                                ? "text-slate-400 font-normal"
-                                : "text-red-700 font-semibold"
-                            }`}
-                            title={p1}
-                          >
-                            {p1}
-                          </span>
+                          <div className="flex items-center gap-1 mt-0.5 min-w-0">
+                            <span
+                              className={`truncate text-[10px] leading-tight ${
+                                isTeam1Winner
+                                  ? "text-emerald-700 font-bold"
+                                  : isTeam2Winner
+                                  ? "text-slate-400 font-normal"
+                                  : "text-red-700 font-semibold"
+                              }`}
+                              title={p1}
+                            >
+                              {p1}
+                            </span>
+                            {getDefendingChampionBadge(p1) && (
+                              <span
+                                title="Juara TI Billiard Cup 2025"
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[8px] font-black uppercase shrink-0"
+                              >
+                                <Trophy className="w-2.5 h-2.5 text-amber-600 fill-amber-500" />
+                                <span>Juara 2025</span>
+                              </span>
+                            )}
+                          </div>
                         )}
                       </div>
                       <span
@@ -447,18 +470,29 @@ export const GroupStageView: React.FC = () => {
                           {m.team2}
                         </span>
                         {p2 && (
-                          <span
-                            className={`truncate text-[10px] block leading-tight mt-0.5 ${
-                              isTeam2Winner
-                                ? "text-emerald-700 font-bold"
-                                : isTeam1Winner
-                                ? "text-slate-400 font-normal"
-                                : "text-red-700 font-semibold"
-                            }`}
-                            title={p2}
-                          >
-                            {p2}
-                          </span>
+                          <div className="flex items-center gap-1 mt-0.5 min-w-0">
+                            <span
+                              className={`truncate text-[10px] leading-tight ${
+                                isTeam2Winner
+                                  ? "text-emerald-700 font-bold"
+                                  : isTeam1Winner
+                                  ? "text-slate-400 font-normal"
+                                  : "text-red-700 font-semibold"
+                              }`}
+                              title={p2}
+                            >
+                              {p2}
+                            </span>
+                            {getDefendingChampionBadge(p2) && (
+                              <span
+                                title="Juara TI Billiard Cup 2025"
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[8px] font-black uppercase shrink-0"
+                              >
+                                <Trophy className="w-2.5 h-2.5 text-amber-600 fill-amber-500" />
+                                <span>Juara 2025</span>
+                              </span>
+                            )}
+                          </div>
                         )}
                       </div>
                       <span
@@ -1057,12 +1091,22 @@ export const GroupStageView: React.FC = () => {
                                             )}
                                           </div>
                                           {m.p1 && (
-                                            <span
-                                              className="text-[10px] font-semibold text-red-700 block truncate leading-tight mt-0.5"
-                                              title={m.p1}
-                                            >
-                                              {m.p1}
-                                            </span>
+                                            <div className="flex items-center gap-1 mt-0.5 min-w-0">
+                                              <span
+                                                className="text-[10px] font-semibold text-red-700 truncate leading-tight"
+                                                title={m.p1}
+                                              >
+                                                {m.p1}
+                                              </span>
+                                              {getDefendingChampionBadge(m.p1) && (
+                                                <span
+                                                  title="Juara TI Billiard Cup 2025"
+                                                  className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[8px] font-black uppercase shrink-0"
+                                                >
+                                                  🏆 2025
+                                                </span>
+                                              )}
+                                            </div>
                                           )}
                                         </div>
 
@@ -1086,12 +1130,22 @@ export const GroupStageView: React.FC = () => {
                                             )}
                                           </div>
                                           {m.p2 && (
-                                            <span
-                                              className="text-[10px] font-semibold text-red-700 block truncate leading-tight mt-0.5"
-                                              title={m.p2}
-                                            >
-                                              {m.p2}
-                                            </span>
+                                            <div className="flex items-center gap-1 mt-0.5 min-w-0">
+                                              <span
+                                                className="text-[10px] font-semibold text-red-700 truncate leading-tight"
+                                                title={m.p2}
+                                              >
+                                                {m.p2}
+                                              </span>
+                                              {getDefendingChampionBadge(m.p2) && (
+                                                <span
+                                                  title="Juara TI Billiard Cup 2025"
+                                                  className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[8px] font-black uppercase shrink-0"
+                                                >
+                                                  🏆 2025
+                                                </span>
+                                              )}
+                                            </div>
                                           )}
                                         </div>
                                       </div>

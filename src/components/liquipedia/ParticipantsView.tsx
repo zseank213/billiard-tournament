@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { getParticipantsWithRosters } from "@/app/actions/bidang";
 import { ParticipantTeam } from "@/types/tournament";
 import { LIQUIPEDIA_PARTICIPANTS } from "@/lib/mock-data";
+import { getDefendingChampionBadge } from "@/lib/tournament-calc";
 import {
   Users,
   Search,
@@ -446,6 +447,7 @@ export const ParticipantsView: React.FC = () => {
                         slot.playerName &&
                         !slot.playerName.includes("TBD") &&
                         !slot.playerName.includes("Belum Didaftarkan");
+                      const champBadge = getDefendingChampionBadge(slot.playerName);
 
                       // Clean formatted role label
                       const formatRole = () => {
@@ -459,7 +461,9 @@ export const ParticipantsView: React.FC = () => {
                         <div
                           key={slot.slotNumber}
                           className={`flex items-center justify-between p-2.5 rounded-xl border transition-all ${
-                            isFilled
+                            champBadge
+                              ? "bg-gradient-to-r from-amber-50/90 to-yellow-50/70 border-amber-300 shadow-xs"
+                              : isFilled
                               ? "bg-white border-slate-200 shadow-2xs"
                               : "bg-slate-50/50 border-dashed border-slate-200"
                           }`}
@@ -467,12 +471,14 @@ export const ParticipantsView: React.FC = () => {
                           <div className="flex items-center gap-2.5 min-w-0 pr-2 flex-1">
                             <span
                               className={`w-6 h-6 rounded-lg text-[10px] font-mono font-bold flex items-center justify-center shrink-0 border ${
-                                isFilled
+                                champBadge
+                                  ? "bg-amber-500 text-white border-amber-600 shadow-2xs"
+                                  : isFilled
                                   ? "bg-red-50 text-red-700 border-red-200"
                                   : "bg-slate-100 text-slate-400 border-slate-200"
                               }`}
                             >
-                              {slot.slotNumber}
+                              {champBadge ? <Trophy className="w-3.5 h-3.5" /> : slot.slotNumber}
                             </span>
                             <div className="min-w-0 flex-1">
                               <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wide leading-none mb-1">
@@ -488,6 +494,12 @@ export const ParticipantsView: React.FC = () => {
                               >
                                 {slot.playerName}
                               </span>
+                              {champBadge && (
+                                <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase tracking-wider shadow-2xs">
+                                  <Trophy className="w-2.5 h-2.5 text-amber-600 fill-amber-500 shrink-0" />
+                                  <span>{champBadge.full}</span>
+                                </span>
+                              )}
                             </div>
                           </div>
 
