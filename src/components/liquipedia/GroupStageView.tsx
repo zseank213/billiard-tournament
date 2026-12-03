@@ -762,7 +762,7 @@ export const GroupStageView: React.FC = () => {
                   <option value="2">Meja 2 — Ganda (Roy &amp; Eko)</option>
                   <option value="3">Meja 3 — Ganda (Rifki &amp; Ariq)</option>
                   <option value="4">Meja 4 — Single Putra (Alif &amp; Dwiky)</option>
-                  <option value="5">Meja 5 — Putri → Ganda (Dzakiy &amp; Raihan)</option>
+                  <option value="5">Meja 5 — Single Putri (Dzakiy &amp; Raihan)</option>
                 </select>
 
                 {/* Table Display Toggle */}
@@ -926,7 +926,7 @@ export const GroupStageView: React.FC = () => {
                   { num: 2, label: "Meja 2", role: "Ganda", pj: "Roy & Eko" },
                   { num: 3, label: "Meja 3", role: "Ganda", pj: "Rifki & Ariq" },
                   { num: 4, label: "Meja 4", role: "Single Putra", pj: "Alif & Dwiky" },
-                  { num: 5, label: "Meja 5", role: "Putri → Ganda", pj: "Dzakiy & Raihan" },
+                  { num: 5, label: "Meja 5", role: "Single Putri", pj: "Dzakiy & Raihan" },
                 ];
 
                 return (
