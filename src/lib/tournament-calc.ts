@@ -106,8 +106,8 @@ export function recalculateGroupStandings(group: GroupStageData): GroupStageData
     const t1 = m.team1;
     const t2 = m.team2;
 
-    // Count if match is marked completed or has scores
-    if (m.status === "completed" || s1 > 0 || s2 > 0) {
+    // Only count if a real score has been entered (prevent 0-0 accidental completed status from coloring standings)
+    if (s1 > 0 || s2 > 0) {
       if (standingsMap[t1] && standingsMap[t2]) {
         standingsMap[t1].matchesPlayed += 1;
         standingsMap[t2].matchesPlayed += 1;
