@@ -4,9 +4,9 @@ export const TOURNAMENT_CONFIG: TournamentInfo = {
   name: "TI BILLIARD CUP 2026",
   tagline: "Turnamen Biliar Bola 8 Antar Bidang — Ganesha Operation",
   date_range: "Mulai Kamis, 03 Desember 2026",
-  match_time: "17.30 WIB Ramah Tamah & Sosialisasi • 18.00 WIB Start Game",
-  technical_meeting: "Rabu, 02 Desember 2026",
-  registration_deadline: "Selasa, 01 Desember 2026",
+  match_time: "Pukul 17.30 – 19.30 WIB (17.30 Ramah Tamah & Sosialisasi • 18.00 Start Game)",
+  technical_meeting: "Rabu, 02 Desember 2026 (Pukul 17.00 WIB)",
+  registration_deadline: "Rabu, 02 Desember 2026 (Pukul 17.00 WIB)",
   venue: "Greenlight Cafe & Billiard",
   venue_detail: "Samping Mall BEC, Bandung",
   address: "Jl. Purnawarman No. 36B, Bandung, Jawa Barat 40117",
@@ -277,7 +277,7 @@ export const TOURNAMENT_RULES = [
   },
   {
     title: "Jadwal Penting & Technical Meeting",
-    desc: "Pendaftaran dibuka hingga Selasa, 1 Desember 2026. Technical Meeting dilaksanakan pada Rabu, 2 Desember 2026. Pertandingan dimulai Kamis, 3 Desember 2026: Pukul 17.30 WIB Ramah Tamah & Sosialisasi, Pukul 18.00 WIB Start Game.",
+    desc: "Batas akhir pendaftaran & Technical Meeting pada Rabu, 2 Desember 2026 Pukul 17.00 WIB (GO PW 31, Ruang MTI). Pertandingan dimulai Kamis, 3 Desember 2026 Pukul 17.30 – 19.30 WIB (17.30 Ramah Tamah & Sosialisasi, 18.00 Start Game).",
   },
   {
     title: "Lokasi Pertandingan Resmi",

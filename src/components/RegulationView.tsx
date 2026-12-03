@@ -84,48 +84,53 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
   const officialRules = [
     {
       number: "01",
-      title: "Sistem Permainan Resmi Bola 8 (8-Ball)",
-      desc: "Pertandingan menggunakan aturan resmi Bola 8 (WPA). Terdiri dari 7 bola solid (1–7), 7 bola stripes (9–15), dan 1 bola 8 hitam sebagai bola sasaran penentu kemenangan.",
+      title: "Penentuan Break & Lagging",
+      desc: "Pemain melakukan tembakan lag serentak dari head string ke foot rail. Pemain yang bolanya berhenti paling dekat dengan head rail berhak memilih melakukan break atau memberikannya kepada lawan. Pada frame berikutnya, break dilakukan bergantian.",
     },
     {
       number: "02",
-      title: "Penentuan Kelompok Bola (Solid / Stripes)",
-      desc: "Kelompok bola ditentukan setelah break SAH dan seorang pemain berhasil memasukkan bola sasaran secara sah (call-pocket). Jika bola masuk pada saat break, meja masih berstatus terbuka (open table).",
+      title: "Legal Break Shot",
+      desc: "Semua break shot dinyatakan legal selama dilakukan dari belakang garis batas break shot.",
     },
     {
       number: "03",
+      title: "Pemilihan Kelompok Bola (Solid / Stripes)",
+      desc: "Kelompok bola (Solid 1–7 atau Stripes 9–15) TIDAK ditentukan saat break meskipun ada bola yang masuk. Kelompok bola sah ditentukan bila pemain memasukkan bola sasaran secara sah setelah giliran open table berikutnya.",
+    },
+    {
+      number: "04",
       title: "Batas Waktu Babak Grup & Penentuan Pemenang",
       desc: "Setiap pertandingan pada Babak Grup dibatasi waktu maksimal 15 menit. Apabila waktu habis sebelum pertandingan selesai, pemenang ditentukan berdasarkan jumlah bola yang berhasil dimasukkan paling banyak (sisa bola paling sedikit).",
     },
     {
-      number: "04",
+      number: "05",
       title: "Format Waktu & Poin Babak Gugur (Playoffs)",
       desc: "1/4 Final (8 Besar): maksimal 15 menit, cari 2 poin (Race to 2). Semifinal (4 Besar) & Perebutan Juara 3: maksimal 30 menit, cari 2 poin (Race to 2). Grand Final: maksimal 30 menit, cari 3 poin (Race to 3).",
     },
     {
-      number: "05",
+      number: "06",
       title: "Format Khusus Kategori Single Putri (2 Grup)",
       desc: "Kategori Single Putri dibagi menjadi 2 Grup (Grup A & Grup B). Dua peringkat teratas (Juara & Runner-up) dari masing-masing grup berhak langsung lolos ke babak Semifinal (4 Besar).",
     },
     {
-      number: "06",
+      number: "07",
       title: "Tie-Break Skor Sama (Posisi 2 & 3)",
       desc: "Apabila terjadi kesamaan skor/poin dan selisih bola pada perebutan posisi lolos (peringkat 2 & 3), maka akan diadakan pertandingan ulang (tie-break) dengan durasi waktu yang dipercepat.",
     },
     {
-      number: "07",
-      title: "Foul, Ball in Hand & Tidak Ada Max Foul",
-      desc: "Pelanggaran (cue ball masuk kantong, tidak menyentuh bola kelompok sendiri pertama kali, atau bola melompat keluar meja) memberikan hak Ball in Hand bagi lawan di seluruh permukaan meja. Tidak diberlakukan batas maksimal foul (aturan 3× foul langsung kalah tidak berlaku).",
-    },
-    {
       number: "08",
-      title: "Jadwal, Toleransi Penggantian Atlet & Diskualifikasi",
-      desc: "Pukul 17.30 WIB dimulai dengan Ramah Tamah & Sosialisasi, lalu Start Pertandingan tepat pukul 18.00 WIB. Jika atlet berhalangan hadir, diberikan toleransi ganti orang maksimal 1 kali (1×) dari bidang yang sama. Apabila tidak hadir lebih dari 1 kali (> 1×), langsung dinyatakan Diskualifikasi.",
+      title: "Foul, Ball in Hand & Tidak Ada Max Foul",
+      desc: "Pelanggaran terjadi apabila bola putih masuk kantong (scratch), bola sasaran pertama yang disentuh bukan bola kelompok sendiri, atau ada bola yang melompat keluar meja. Setiap foul memberikan hak Ball in Hand bagi lawan di seluruh permukaan meja. Tidak diberlakukan batas maksimal foul (aturan 3× foul langsung kalah tidak berlaku).",
     },
     {
       number: "09",
+      title: "Ketepatan Waktu, Toleransi Pergantian & WO / Diskualifikasi",
+      desc: "Rangkaian acara dibuka pukul 17.30 WIB (ramah tamah & sosialisasi) dan Start Game pukul 18.00 WIB (s/d 19.30 WIB). Toleransi keterlambatan maksimal 5 menit dari panggilan resmi wasit meja (lewat batas dinyatakan WO). Jika atlet berhalangan hadir, diberikan toleransi ganti orang maksimal 1× dari bidang yang sama; apabila tidak hadir lebih dari 1× (> 1×), langsung dinyatakan Diskualifikasi.",
+    },
+    {
+      number: "10",
       title: "Sportivitas & Keputusan Panitia",
-      desc: "Seluruh peserta wajib menjunjung tinggi etika sportivitas dan rasa kekeluargaan antar bidang Ganesha Operation. Keputusan wasit dan panitia pelaksana bersifat final dan mengikat.",
+      desc: "Pemain diwajibkan berjabat tangan sebelum dan sesudah pertandingan selesai. Segala bentuk perilaku tidak sportif seperti melempar stik biliar atau mencaci lawan akan berakibat teguran keras hingga diskualifikasi. Keputusan wasit dan panitia bersifat final, mutlak, dan mengikat.",
     },
   ];
 
@@ -182,10 +187,10 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
               Mulai Kamis, 3 Des 2026
             </p>
             <p className="text-[11px] text-slate-600 font-semibold leading-tight">
-              17.30 WIB: Ramah Tamah &amp; Sosialisasi
+              Pukul 17.30 – 19.30 WIB
             </p>
             <p className="text-[11px] text-red-700 font-bold leading-tight">
-              18.00 WIB: Start Game (18.00 – 20.00 WIB)
+              17.30 Ramah Tamah &amp; Sosialisasi • 18.00 Start Game
             </p>
           </div>
 
@@ -194,9 +199,11 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
               <Clock className="w-3.5 h-3.5 text-amber-600" /> Technical Meeting
             </span>
             <p className="font-black text-slate-900 text-xs leading-snug">
-              Rabu, 2 Desember 2026
+              Rabu, 2 Des 2026 (17.00 WIB)
             </p>
-            <p className="text-[11px] text-slate-500">Pendaftaran s/d 1 Des 2026</p>
+            <p className="text-[11px] text-slate-500 leading-tight">
+              GO PW 31, Ruang MTI • Batas Daftar: 2 Des (17.00 WIB)
+            </p>
           </div>
 
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-1">
@@ -206,7 +213,9 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
             <p className="font-black text-amber-950 text-xs leading-snug">
               3 Piala Bergilir DirRen
             </p>
-            <p className="text-[11px] text-amber-800 font-bold">Ganda Campuran/Bebas, Single Putra &amp; Putri</p>
+            <p className="text-[11px] text-amber-800 font-bold leading-tight">
+              + Trophy Tetap Juara 1, 2, 3 (3 Kategori)
+            </p>
           </div>
         </div>
 
@@ -326,19 +335,19 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
             </div>
 
             {/* PIC Card */}
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-red-600" />
-                <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block">PIC Pertandingan:</span>
-                  <span className="font-black text-slate-900">Michael Sean &amp; Dewan Wasit TI</span>
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between text-xs gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <UserCheck className="w-4 h-4 text-red-600 shrink-0" />
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Penanggung Jawab (PIC):</span>
+                  <span className="font-black text-slate-900">Andy Yusuf Martua, S.T., M.M.</span>
                 </div>
               </div>
               <a
                 href="https://wa.me/6285189970998"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[11px] font-bold text-red-700 bg-red-100/70 hover:bg-red-200 px-2.5 py-1 rounded-lg transition-colors font-mono"
+                className="text-[11px] font-bold text-red-700 bg-red-100/70 hover:bg-red-200 px-2.5 py-1 rounded-lg transition-colors font-mono shrink-0"
               >
                 0851-8997-0998
               </a>
@@ -349,20 +358,21 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-slate-900">Integritas &amp; Identitas Atlet:</strong> Seluruh atlet wajib merupakan karyawan aktif Ganesha Operation di bidang yang didaftarkan. Dilarang keras menggunakan pemain sewaan/joki dari luar bidang. Pelanggaran mengakibatkan diskualifikasi seketika.
+                  <strong className="text-slate-900">Integritas &amp; Identitas Atlet:</strong> Seluruh atlet yang bertanding wajib berstatus karyawan aktif Ganesha Operation di bidang yang didaftarkan.
                 </span>
               </div>
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-slate-900">Jadwal, Toleransi Penggantian &amp; Diskualifikasi:</strong> Ramah tamah &amp; sosialisasi dimulai pukul <strong>17.30 WIB</strong> dan <strong>Start Game pukul 18.00 WIB</strong>. Jika atlet berhalangan hadir, diberikan toleransi <strong>ganti orang maksimal 1×</strong> (dari bidang yang sama). Ketidakhadiran <strong>&gt; 1×</strong> langsung dinyatakan <strong>Diskualifikasi</strong>.
+                  <strong className="text-slate-900">Disiplin Waktu, Toleransi Pergantian &amp; Batas WO:</strong> Atlet wajib hadir di area meja tanding <strong>15 menit</strong> sebelum jadwal dimulai (17.30 WIB ramah tamah &amp; sosialisasi, <strong>18.00 WIB start game</strong>). Toleransi keterlambatan maksimal <strong>5 menit</strong> setelah panggilan resmi wasit meja; melewati batas tersebut dinyatakan <strong>Walkover (WO)</strong>. Jika atlet berhalangan hadir, diberikan toleransi <strong>ganti orang maksimal 1×</strong> (dari bidang yang sama); ketidakhadiran <strong>&gt; 1×</strong> langsung dinyatakan <strong>Diskualifikasi</strong>.
                 </span>
               </div>
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-slate-900">Format Durasi, Poin &amp; Foul:</strong>
+                  <strong className="text-slate-900">Format Pertandingan, Durasi &amp; Foul:</strong>
                   <span className="block mt-1 space-y-0.5 text-slate-600 pl-2">
+                    • Menggunakan bola 8 standar WPA, break bergantian atau ditentukan melalui lag.<br />
                     • <strong>Babak Grup:</strong> Max <strong>15 menit</strong>; jika waktu habis, dihitung dari yang memasukkan bola paling banyak. Khusus <strong>Single Putri</strong> menggunakan <strong>2 Grup</strong> (top 2 langsung ke Semifinal). Jika skor posisi 2 &amp; 3 sama, dilakukan <strong>tanding ulang</strong> dengan waktu dipercepat.<br />
                     • <strong>Babak Gugur:</strong> 1/4 Final max <strong>15 menit</strong> (cari <strong>2 poin</strong>), Semifinal max <strong>30 menit</strong> (cari <strong>2 poin</strong>), Grand Final max <strong>30 menit</strong> (cari <strong>3 poin</strong>).<br />
                     • <strong>Tidak Ada Max Foul:</strong> Tidak diberlakukan batas maksimal foul.
@@ -372,13 +382,19 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-slate-900">Pakaian &amp; Etika:</strong> Atlet wajib memakai baju polo / berkerah / seragam bidang dan bersepatu. Dilarang bertanding menggunakan sandal jepit.
+                  <strong className="text-slate-900">Pakaian &amp; Standar Etika Bertanding:</strong> Setiap atlet wajib mengenakan <strong>sepatu</strong> dan <strong>pakaian kasual, nyaman serta sopan</strong>.
                 </span>
               </div>
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-slate-900">Keputusan Wasit Mutlak:</strong> Wasit meja memegang kendali penuh atas fouls dan keputusan sah bola. Keputusan wasit bersifat final dan mengikat.
+                  <strong className="text-slate-900">Keputusan Wasit Mutlak:</strong> Wasit meja memegang kendali penuh atas jalannya pertandingan, termasuk penetapan foul, bola sah, dan alur permainan. Keputusan wasit bersifat final, mutlak, dan mengikat.
+                </span>
+              </div>
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-slate-900">Sportivitas &amp; Saling Menghormati:</strong> Pemain diwajibkan berjabat tangan sebelum dan sesudah pertandingan selesai. Segala bentuk perilaku tidak sportif seperti melempar stik biliar atau mencaci lawan akan berakibat teguran keras hingga diskualifikasi.
                 </span>
               </div>
             </div>
@@ -452,7 +468,7 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-slate-900">Pemeliharaan Meja:</strong> Dilarang meletakkan gelas minuman, rokok, atau makanan di atas pinggiran Meja 6.
+                  <strong className="text-slate-900">Pemeliharaan Meja Billiard:</strong> Dilarang keras meletakkan gelas minuman, abu rokok, atau makanan di atas bantalan (<em>cushion</em>) maupun laken.
                 </span>
               </div>
             </div>
@@ -498,12 +514,12 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-slate-900">Kriteria Penilaian Juri Resmi:</strong>
+                  <strong className="text-slate-900">Bobot Kriteria Penilaian Juri Resmi:</strong>
                   <span className="block mt-1 space-y-0.5 text-slate-500 pl-2">
-                    • Kekompakan &amp; Jumlah Kehadiran Anggota Bidang: <strong>35%</strong><br />
-                    • Kreativitas Atribut, Yel-Yel, Kostum, &amp; Banner: <strong>30%</strong><br />
-                    • Sportivitas &amp; Rasa Hormat kepada Lawan: <strong>25%</strong><br />
-                    • Kerapian &amp; Kebersihan Area Tribun: <strong>10%</strong>
+                    • Kekompakan &amp; Jumlah Kehadiran Anggota Bidang: <strong>Bobot 5%</strong><br />
+                    • Kreativitas Atribut, Yel-Yel, Seragam/Kostum, &amp; Banner: <strong>Bobot 65%</strong><br />
+                    • Sportivitas &amp; Sikap Saling Menghormati Lawan: <strong>Bobot 25%</strong><br />
+                    • Penggunaan Alat Pendukung: <strong>Bobot 5%</strong>
                   </span>
                 </span>
               </div>
@@ -516,13 +532,13 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-slate-900">Larangan Alat Bising Tajam:</strong> Dilarang keras membawa atau membunyikan klakson gas/airhorn darurat, peluit wasit tajam, atau instrumen yang dapat mengacaukan aba-aba wasit meja tanding.
+                  <strong className="text-slate-900">Larangan Alat Bunyi Tajam &amp; Ekstrem:</strong> Dilarang keras membawa atau membunyikan klakson gas/airhorn darurat bertekanan tinggi, peluit wasit berfrekuensi tajam, petasan/kembang api, atau pengeras suara sirine yang dapat merusak konsentrasi dan aba-aba wasit meja.
                 </span>
               </div>
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-slate-900">Bebas Provokasi &amp; SARA:</strong> Yel-yel wajib berisi semangat positif bagi bidang sendiri, bukan hinaan, ejekan pribadi, atau muatan SARA terhadap bidang lawan.
+                  <strong className="text-slate-900">Bebas SARA &amp; Provokasi:</strong> Yel-yel wajib berisi motivasi positif bagi bidang sendiri. Dilarang keras melontarkan provokasi personal, kata-kata kasar/hinaan, atau muatan SARA terhadap atlet maupun suporter bidang lain.
                 </span>
               </div>
             </div>
@@ -568,31 +584,37 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-slate-900">Batas Steril Area Pertandingan:</strong> Penonton wajib berada di luar garis pembatas / berjarak minimal <strong>1,5 meter</strong> dari meja agar tidak menyenggol atlet saat mengayunkan stik biliar (*cue swing zone*).
+                  <strong className="text-slate-900">Batas Steril Area Pertandingan:</strong> Penonton dan official wajib berdiri di luar batas garis pengaman dengan jarak minimal <strong>1,5 meter</strong> dari meja biliar agar tidak menyenggol stik biliar atau menghalangi ruang ayun atlet (<em>cue swing zone</em>).
                 </span>
               </div>
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-slate-900">Dilarang Memberikan Coaching / Instruksi:</strong> Penonton dan rekan satu bidang dilarang keras berteriak memberikan saran arah tembakan, strategi bola, atau mengintervensi saat atlet sedang giliran menembak.
+                  <strong className="text-slate-900">Larangan Coaching / Instruksi Saat Giliran Menembak:</strong> Penonton, rekan satu tim, maupun suporter dilarang keras berteriak memberikan instruksi arah bola, pilihan target, atau petunjuk strategi saat atlet sedang berada di giliran menembak.
                 </span>
               </div>
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-slate-900">DILARANG Flash Kamera:</strong> Pengambilan foto dan video sangat disarankan untuk dokumentasi medsos, namun <strong>lampu kilat (flash) WAJIB dimatikan</strong> karena membahayakan fokus penglihatan atlet.
+                  <strong className="text-slate-900">LARANGAN LAMPU KILAT (FLASH KAMERA):</strong> Pengambilan foto dan video untuk dokumentasi media sosial sangat dianjurkan, namun <strong>LAMPU KILAT (FLASH) WAJIB DIMATIKAN</strong> karena sangat menyilaukan dan membahayakan akurasi pandangan atlet.
                 </span>
               </div>
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-slate-900">Ketenangan Saat Aiming:</strong> Saat atlet memasuki posisi siap tembak (*stance*), mohon penonton menahan suara agar atlet dapat berkonsentrasi penuh.
+                  <strong className="text-slate-900">Larangan Merokok &amp; Vape di Dalam Ruangan:</strong> Dilarang keras merokok konvensional maupun rokok elektrik (vape) di dalam seluruh ruangan ber-AC Greenlight Billiard. Merokok hanya diperkenankan di area luar / <em>smoking area</em> yang telah ditentukan pengelola.
                 </span>
               </div>
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-slate-900">Kebersihan &amp; Ketertiban Ruangan:</strong> Dilarang merokok/vape di dalam ruangan pertandingan. Dilarang meletakkan minuman basah di atas meja biliar manapun. Buang sampah pada tempat yang disediakan.
+                  <strong className="text-slate-900">Kebijakan Makanan &amp; Minuman dari Luar:</strong> Pihak pengelola Greenlight Billiard <strong>MELARANG</strong> membawa makanan dan minuman dari luar ke dalam area, kecuali konsumsi resmi yang dibagikan oleh panitia penyelenggara. Peserta dan suporter dihimbau memanfaatkan fasilitas F&amp;B di kafetaria Greenlight.
+                </span>
+              </div>
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-red-700">LARANGAN KERAS MINUMAN BERALKOHOL / MIRAS:</strong> Panitia menegaskan <strong>LARANGAN MUTLAK</strong> bagi seluruh peserta, atlet, suporter, dan official dari Ganesha Operation untuk membeli, membawa, maupun mengonsumsi minuman keras/beralkohol di Greenlight Billiard selama seluruh rangkaian kegiatan berlangsung. Pelanggaran akan langsung dilaporkan kepada Manajemen SDM Ganesha Operation untuk sanksi kedisiplinan.
                 </span>
               </div>
             </div>
