@@ -122,89 +122,98 @@ export async function savePlayoffsData(
   const cleanKey = categoryKey.toLowerCase().trim();
 
   try {
-    let saved = false;
+    const nowIso = new Date().toISOString();
+    const catLabel =
+      cleanKey === "ganda-putra"
+        ? "Ganda Putra"
+        : cleanKey === "single-putra"
+        ? "Single Putra"
+        : "Single Putri";
 
-    // 1. Try dedicated table tournament_playoffs
-    try {
-      const { error: playErr } = await supabase.from("tournament_playoffs").upsert({
-        category: cleanKey,
-        bracket_data: bracketData,
-        updated_at: new Date().toISOString(),
-      });
-      if (!playErr) {
-        saved = true;
-      }
-    } catch {}
+    const matches = [
+      ...(bracketData.quarterfinals || []),
+      ...(bracketData.semifinals || []),
+      bracketData.bronzeMatch,
+      bracketData.grandFinal,
+    ].filter(Boolean);
 
-    // 2. Always mirror to tournament_draws as 'playoff-<cat>' to guarantee zero-downtime persistence
-    const { error: drawErr } = await supabase.from("tournament_draws").upsert({
-      category: `playoff-${cleanKey}`,
-      groups_data: bracketData,
-      updated_at: new Date().toISOString(),
-    });
+    const rowsWithSchedule = matches.map((m) => ({
+      id: m.id.includes(cleanKey) ? m.id : `${cleanKey}-${m.id}`,
+      category: catLabel,
+      round_name: m.roundName,
+      team1_name: m.team1?.name || "TBD",
+      team1_short: m.team1?.shortName || null,
+      team1_score: m.team1?.score ?? 0,
+      team2_name: m.team2?.name || "TBD",
+      team2_short: m.team2?.shortName || null,
+      team2_score: m.team2?.score ?? 0,
+      race_to: m.raceTo || 2,
+      status:
+        m.team1?.isWinner || m.team2?.isWinner || m.status === "completed"
+          ? "completed"
+          : m.status || "upcoming",
+      winner: m.team1?.isWinner ? m.team1.name : m.team2?.isWinner ? m.team2.name : null,
+      table_number: m.tableNumber && m.tableNumber <= 5 ? m.tableNumber : null,
+      predicted_date: m.predictedDate || null,
+      predicted_day: m.predictedDay || null,
+      predicted_time: m.predictedTime || m.time || null,
+      predicted_play_at: m.predictedPlayAt || null,
+    }));
 
-    // 3. Mirror individual matches into playoff_matches table for Supabase Table Editor view
-    try {
-      const catLabel =
-        cleanKey === "ganda-putra"
-          ? "Ganda Putra"
-          : cleanKey === "single-putra"
-          ? "Single Putra"
-          : "Single Putri";
-
-      const matches = [
-        ...(bracketData.quarterfinals || []),
-        ...(bracketData.semifinals || []),
-        bracketData.bronzeMatch,
-        bracketData.grandFinal,
-      ].filter(Boolean);
-
-      const rowsWithSchedule = matches.map((m) => ({
-        id: m.id.includes(cleanKey) ? m.id : `${cleanKey}-${m.id}`,
-        category: catLabel,
-        round_name: m.roundName,
-        team1_name: m.team1?.name || "TBD",
-        team1_short: m.team1?.shortName || null,
-        team1_score: m.team1?.score ?? 0,
-        team2_name: m.team2?.name || "TBD",
-        team2_short: m.team2?.shortName || null,
-        team2_score: m.team2?.score ?? 0,
-        race_to: m.raceTo || 2,
-        status:
-          m.team1?.isWinner || m.team2?.isWinner || m.status === "completed"
-            ? "completed"
-            : m.status || "upcoming",
-        winner: m.team1?.isWinner ? m.team1.name : m.team2?.isWinner ? m.team2.name : null,
-        table_number: m.tableNumber && m.tableNumber <= 5 ? m.tableNumber : null,
-        predicted_date: m.predictedDate || null,
-        predicted_day: m.predictedDay || null,
-        predicted_time: m.predictedTime || m.time || null,
-        predicted_play_at: m.predictedPlayAt || null,
-      }));
-
-      // Clean stale Quarterfinal rows from playoff_matches for 2-group categories (Single Putri)
-      if (isTwoGroupCategory(cleanKey)) {
-        try {
-          await supabase
+    const syncPlayoffMatches = async () => {
+      try {
+        if (!supabase) return;
+        const tasks: PromiseLike<any>[] = [];
+        if (isTwoGroupCategory(cleanKey)) {
+          tasks.push(
+            supabase
+              .from("playoff_matches")
+              .delete()
+              .eq("category", catLabel)
+              .ilike("round_name", "%Quarterfinal%")
+              .then(() => null, () => null)
+          );
+        }
+        tasks.push(
+          supabase
             .from("playoff_matches")
-            .delete()
-            .eq("category", catLabel)
-            .ilike("round_name", "%Quarterfinal%");
-        } catch {}
+            .upsert(rowsWithSchedule, { onConflict: "id" })
+            .then(async ({ error: pmErr }) => {
+              if (pmErr && supabase) {
+                const baseRows = rowsWithSchedule.map(
+                  ({ table_number, predicted_date, predicted_day, predicted_time, predicted_play_at, ...rest }) => rest
+                );
+                await supabase.from("playoff_matches").upsert(baseRows, { onConflict: "id" });
+              }
+            }, () => null)
+        );
+        await Promise.all(tasks);
+      } catch (e) {
+        console.warn("Could not mirror to playoff_matches table:", e);
       }
+    };
 
-      const { error: pmErr } = await supabase.from("playoff_matches").upsert(rowsWithSchedule, { onConflict: "id" });
-      if (pmErr) {
-        // Fallback if new schedule columns have not been added via SQL yet
-        const baseRows = rowsWithSchedule.map(({ table_number, predicted_date, predicted_day, predicted_time, predicted_play_at, ...rest }) => rest);
-        await supabase.from("playoff_matches").upsert(baseRows, { onConflict: "id" });
-      }
-    } catch (e) {
-      console.warn("Could not mirror to playoff_matches table:", e);
-    }
+    // Execute all 3 persistence writes in parallel instead of sequentially
+    const [playRes, drawRes] = await Promise.all([
+      supabase
+        .from("tournament_playoffs")
+        .upsert({
+          category: cleanKey,
+          bracket_data: bracketData,
+          updated_at: nowIso,
+        })
+        .then((r) => r, () => ({ error: { message: "unavailable" } })),
+      supabase.from("tournament_draws").upsert({
+        category: `playoff-${cleanKey}`,
+        groups_data: bracketData,
+        updated_at: nowIso,
+      }),
+      syncPlayoffMatches(),
+    ]);
 
-    if (drawErr && !saved) {
-      return { success: false, message: `Gagal menyimpan ke server: ${drawErr.message}` };
+    const savedPrimary = !playRes?.error;
+    if (drawRes.error && !savedPrimary) {
+      return { success: false, message: `Gagal menyimpan ke server: ${drawRes.error.message}` };
     }
 
     return {
@@ -222,26 +231,14 @@ export async function savePlayoffsData(
 export async function populatePlayoffsFromGroupStage(
   categoryKey: string
 ): Promise<{ success: boolean; message: string; bracket?: SingleEliminationBracket }> {
-  const { draws } = await getGroupStageDraws();
   const cleanKey = categoryKey.toLowerCase().trim();
-  const groups = draws[cleanKey];
-
-  if (!groups || groups.length === 0) {
-    return {
-      success: false,
-      message: "Data babak grup belum ditemukan.",
-    };
-  }
-
   const { playoffs } = await getPlayoffsData();
-  const current =
+  const updatedBracket =
     playoffs[cleanKey] ||
     LIQUIPEDIA_PLAYOFFS_DATA[cleanKey] ||
     LIQUIPEDIA_PLAYOFFS_DATA["ganda-putra"];
 
-  const updatedBracket = syncPlayoffBracketWithGroups(current, groups);
-
-  // Save to database
+  // Save to database (getPlayoffsData already fetched latest groups & synced qualified teams)
   const saveRes = await savePlayoffsData(cleanKey, updatedBracket);
   if (!saveRes.success) {
     return { success: false, message: saveRes.message };

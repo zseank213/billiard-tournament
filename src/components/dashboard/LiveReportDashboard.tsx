@@ -23,11 +23,13 @@ import {
   Clock,
   Layers,
   RotateCcw,
+  X,
 } from "lucide-react";
 import { GroupStageData, GroupMatchItem, SingleEliminationBracket, BracketMatchNode } from "@/types/tournament";
 import { getGroupStageDraws, saveGroupStageDraw, regenerateAllPredictedSchedules } from "@/app/actions/groupStage";
 import {
   recalculateGroupStandings,
+  syncPlayoffBracketWithGroups,
   getCategoryGroupLetters,
   isTwoGroupCategory,
   getDefendingChampionBadge,
@@ -63,6 +65,30 @@ export const LiveReportDashboard: React.FC = () => {
   const [isSavingPlayoff, setIsSavingPlayoff] = useState<boolean>(false);
   const [playoffSuccessMsg, setPlayoffSuccessMsg] = useState<string>("");
   const [playoffErrorMsg, setPlayoffErrorMsg] = useState<string>("");
+
+  // Floating Toast Notification + Unsaved Changes Tracker
+  const [toast, setToast] = useState<{
+    type: "success" | "error";
+    title: string;
+    message: string;
+    time: string;
+  } | null>(null);
+  const [hasUnsavedGroup, setHasUnsavedGroup] = useState<boolean>(false);
+  const [hasUnsavedPlayoff, setHasUnsavedPlayoff] = useState<boolean>(false);
+  const toastTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = (type: "success" | "error", title: string, message: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    const nowTime = new Date().toLocaleTimeString("id-ID", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    setToast({ type, title, message, time: `${nowTime} WIB` });
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+    }, 4500);
+  };
 
   // Check persistent session on mount
   useEffect(() => {
@@ -120,7 +146,7 @@ export const LiveReportDashboard: React.FC = () => {
         localStorage.setItem(AUTH_STORAGE_KEY, "true");
       }
     } else {
-      setAuthError("Password akses salah. Pastikan password sesuai format (@TIBilliardCup2026).");
+      setAuthError("Password akses salah. Silakan periksa kembali atau hubungi Panitia TI.");
     }
   };
 
@@ -195,6 +221,7 @@ export const LiveReportDashboard: React.FC = () => {
       ...prev,
       [selectedCategory]: newCategoryGroups,
     }));
+    setHasUnsavedGroup(true);
   };
 
   const handleUpdateStandingRackDiff = (teamId: string, diff: number) => {
@@ -235,6 +262,7 @@ export const LiveReportDashboard: React.FC = () => {
       ...prev,
       [selectedCategory]: newCategoryGroups,
     }));
+    setHasUnsavedGroup(true);
   };
 
   const handleSaveCurrentGroup = async () => {
@@ -244,28 +272,39 @@ export const LiveReportDashboard: React.FC = () => {
     setGroupErrorMsg("");
 
     try {
-      const res = await saveGroupStageDraw(selectedCategory, currentCategoryGroups);
-      if (res.success) {
-        // Automatically sync & update playoffs with any newly qualified teams
-        try {
-          const playRes = await populatePlayoffsFromGroupStage(selectedCategory);
-          if (playRes.success && playRes.bracket) {
-            setAllPlayoffsData((prev) => ({
-              ...prev,
-              [selectedCategory]: playRes.bracket!,
-            }));
-          }
-        } catch {}
+      // Compute synced playoff bracket locally (<1ms) to avoid redundant server SELECT round-trips
+      const syncedBracket = syncPlayoffBracketWithGroups(currentPlayoffBracket, currentCategoryGroups);
+      const playoffChanged = JSON.stringify(syncedBracket) !== JSON.stringify(currentPlayoffBracket);
 
-        setGroupSuccessMsg(
-          res.message || "Data babak grup & klasemen berhasil disimpan! Bagan Playoff juga telah otomatis diperbarui."
-        );
+      const tasks: Promise<any>[] = [saveGroupStageDraw(selectedCategory, currentCategoryGroups)];
+      if (playoffChanged) {
+        tasks.push(savePlayoffsData(selectedCategory, syncedBracket));
+      }
+
+      const [res] = await Promise.all(tasks);
+      if (res.success) {
+        if (playoffChanged) {
+          setAllPlayoffsData((prev) => ({
+            ...prev,
+            [selectedCategory]: syncedBracket,
+          }));
+        }
+        setHasUnsavedGroup(false);
+        const msg = playoffChanged
+          ? `Skor & klasemen ${currentGroup?.groupName || selectedCategory} berhasil disimpan! Bagan Playoff otomatis ikut diperbarui.`
+          : `Skor & klasemen ${currentGroup?.groupName || selectedCategory} berhasil disimpan live ke website!`;
+        setGroupSuccessMsg(msg);
+        showToast("success", "Data Berhasil Disimpan!", msg);
         setTimeout(() => setGroupSuccessMsg(""), 4500);
       } else {
-        setGroupErrorMsg(res.message || "Gagal menyimpan ke server.");
+        const errText = res.message || "Gagal menyimpan ke server.";
+        setGroupErrorMsg(errText);
+        showToast("error", "Gagal Menyimpan Data", errText);
       }
     } catch (err: any) {
-      setGroupErrorMsg(err?.message || "Terjadi kesalahan saat menyimpan.");
+      const errText = err?.message || "Terjadi kesalahan saat menyimpan.";
+      setGroupErrorMsg(errText);
+      showToast("error", "Gagal Menyimpan Data", errText);
     } finally {
       setIsSavingGroup(false);
     }
@@ -308,13 +347,18 @@ export const LiveReportDashboard: React.FC = () => {
 
       const res = await saveGroupStageDraw(selectedCategory, newCategoryGroups);
       if (res.success) {
-        setGroupSuccessMsg(`Semua skor & klasemen ${currentGroup.groupName} berhasil di-reset ke 0 - 0!`);
+        setHasUnsavedGroup(false);
+        const msg = `Semua skor & klasemen ${currentGroup.groupName} berhasil di-reset ke 0 - 0!`;
+        setGroupSuccessMsg(msg);
+        showToast("success", "Reset Grup Berhasil", msg);
         setTimeout(() => setGroupSuccessMsg(""), 4000);
       } else {
         setGroupErrorMsg("Gagal menyimpan reset ke server.");
+        showToast("error", "Gagal Reset Grup", "Gagal menyimpan reset ke server.");
       }
     } catch (e: any) {
       setGroupErrorMsg(e?.message || "Terjadi kesalahan saat mereset.");
+      showToast("error", "Gagal Reset Grup", e?.message || "Terjadi kesalahan saat mereset.");
     } finally {
       setIsSavingGroup(false);
     }
@@ -334,13 +378,17 @@ export const LiveReportDashboard: React.FC = () => {
       const res = await regenerateAllPredictedSchedules();
       if (res.success && res.draws) {
         setAllGroupsData(res.draws);
+        setHasUnsavedGroup(false);
         setGroupSuccessMsg(res.message);
+        showToast("success", "Jadwal 5 Meja Diperbarui", res.message);
         setTimeout(() => setGroupSuccessMsg(""), 5000);
       } else {
         setGroupErrorMsg(res.message);
+        showToast("error", "Gagal Membuat Jadwal", res.message);
       }
     } catch (e: any) {
       setGroupErrorMsg(e?.message || "Gagal membuat ulang prediksi jadwal.");
+      showToast("error", "Gagal Membuat Jadwal", e?.message || "Gagal membuat ulang prediksi jadwal.");
     } finally {
       setIsSavingGroup(false);
     }
@@ -479,6 +527,7 @@ export const LiveReportDashboard: React.FC = () => {
       ...prev,
       [selectedCategory]: updatedBracket,
     }));
+    setHasUnsavedPlayoff(true);
   };
 
   const handleSavePlayoffs = async () => {
@@ -489,13 +538,18 @@ export const LiveReportDashboard: React.FC = () => {
     try {
       const res = await savePlayoffsData(selectedCategory, currentPlayoffBracket);
       if (res.success) {
+        setHasUnsavedPlayoff(false);
         setPlayoffSuccessMsg(res.message);
+        showToast("success", "Bagan Playoffs Tersimpan!", res.message);
         setTimeout(() => setPlayoffSuccessMsg(""), 4500);
       } else {
         setPlayoffErrorMsg(res.message);
+        showToast("error", "Gagal Menyimpan Playoffs", res.message);
       }
     } catch (err: any) {
-      setPlayoffErrorMsg(err?.message || "Gagal menyimpan bagan playoff.");
+      const errText = err?.message || "Gagal menyimpan bagan playoff.";
+      setPlayoffErrorMsg(errText);
+      showToast("error", "Gagal Menyimpan Playoffs", errText);
     } finally {
       setIsSavingPlayoff(false);
     }
@@ -513,13 +567,18 @@ export const LiveReportDashboard: React.FC = () => {
           ...prev,
           [selectedCategory]: res.bracket!,
         }));
+        setHasUnsavedPlayoff(false);
         setPlayoffSuccessMsg(res.message);
+        showToast("success", "Bagan Playoffs Disinkronkan!", res.message);
         setTimeout(() => setPlayoffSuccessMsg(""), 4500);
       } else {
         setPlayoffErrorMsg(res.message);
+        showToast("error", "Gagal Tarik Klasemen", res.message);
       }
     } catch (err: any) {
-      setPlayoffErrorMsg(err?.message || "Gagal menarik data dari babak grup.");
+      const errText = err?.message || "Gagal menarik data dari babak grup.";
+      setPlayoffErrorMsg(errText);
+      showToast("error", "Gagal Tarik Klasemen", errText);
     } finally {
       setIsSavingPlayoff(false);
     }
@@ -563,13 +622,18 @@ export const LiveReportDashboard: React.FC = () => {
 
       const res = await savePlayoffsData(selectedCategory, resetBracket);
       if (res.success) {
-        setPlayoffSuccessMsg("Seluruh skor Playoff berhasil di-reset kembali ke 0!");
+        setHasUnsavedPlayoff(false);
+        const msg = "Seluruh skor Playoff berhasil di-reset kembali ke 0!";
+        setPlayoffSuccessMsg(msg);
+        showToast("success", "Reset Playoffs Berhasil", msg);
         setTimeout(() => setPlayoffSuccessMsg(""), 4000);
       } else {
         setPlayoffErrorMsg(res.message || "Gagal menyimpan reset playoff.");
+        showToast("error", "Gagal Reset Playoffs", res.message || "Gagal menyimpan reset playoff.");
       }
     } catch (e: any) {
       setPlayoffErrorMsg(e?.message || "Terjadi kesalahan saat mereset playoff.");
+      showToast("error", "Gagal Reset Playoffs", e?.message || "Terjadi kesalahan saat mereset playoff.");
     } finally {
       setIsSavingPlayoff(false);
     }
@@ -650,7 +714,66 @@ export const LiveReportDashboard: React.FC = () => {
   // RENDER: MAIN ADMIN DASHBOARD
   // ==========================================
   return (
-    <div className="space-y-6 w-full min-w-0 max-w-full pb-16">
+    <div className="space-y-6 w-full min-w-0 max-w-full pb-24">
+      {/* Floating Toast Notification (always visible regardless of scroll) */}
+      {toast && (
+        <div className="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 animate-in fade-in slide-in-from-top-2 duration-200">
+          <div
+            className={`rounded-2xl border shadow-2xl p-4 flex items-start gap-3 backdrop-blur-md ${
+              toast.type === "success"
+                ? "bg-emerald-600 text-white border-emerald-500 shadow-emerald-600/25"
+                : "bg-red-600 text-white border-red-500 shadow-red-600/25"
+            }`}
+          >
+            {toast.type === "success" ? (
+              <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-100" />
+            ) : (
+              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-red-100" />
+            )}
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs sm:text-sm font-black tracking-tight">{toast.title}</p>
+                <span className="text-[10px] font-mono opacity-80 shrink-0">{toast.time}</span>
+              </div>
+              <p className="text-xs opacity-95 mt-0.5 leading-snug">{toast.message}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="p-1 rounded-lg hover:bg-white/15 transition-colors shrink-0"
+              aria-label="Tutup notifikasi"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Quick-Save Bar when there are unsaved edits */}
+      {((activeTab === "group-stage" && hasUnsavedGroup && currentGroup) ||
+        (activeTab === "playoffs" && hasUnsavedPlayoff)) && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-md">
+          <div className="bg-slate-900/95 backdrop-blur-md text-white px-4 py-3 rounded-2xl shadow-2xl border border-slate-700 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
+              <span className="text-xs font-bold truncate">Ada perubahan skor belum disimpan</span>
+            </div>
+            <button
+              type="button"
+              onClick={activeTab === "group-stage" ? handleSaveCurrentGroup : handleSavePlayoffs}
+              disabled={activeTab === "group-stage" ? isSavingGroup : isSavingPlayoff}
+              className="px-3.5 py-2 bg-red-600 hover:bg-red-500 active:scale-95 text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all flex items-center gap-1.5 shrink-0"
+            >
+              {(activeTab === "group-stage" ? isSavingGroup : isSavingPlayoff) ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Save className="w-3.5 h-3.5" />
+              )}
+              <span>Simpan</span>
+            </button>
+          </div>
+        </div>
+      )}
       {/* Top Bar Header */}
       <div className="bg-white p-4 sm:p-6 rounded-3xl border border-slate-200 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -783,7 +906,7 @@ export const LiveReportDashboard: React.FC = () => {
                 Data undian untuk kategori ini belum dibuat.
               </p>
               <p className="text-xs text-slate-400 mt-1">
-                Silakan lakukan pengundian di halaman /roulette terlebih dahulu.
+                Data pembagian grup untuk kategori ini belum tersedia di server.
               </p>
             </div>
           ) : (

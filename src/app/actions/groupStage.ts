@@ -26,103 +26,57 @@ export async function saveGroupStageDraw(
 
   try {
     const cleanKey = categoryKey.trim().toLowerCase();
-    const payloadNotes = JSON.stringify(groups);
+    const nowIso = new Date().toISOString();
 
-    // 1. Save to primary dedicated tournament_draws table
-    const { error: drawErr } = await supabase.from("tournament_draws").upsert({
-      category: cleanKey,
-      groups_data: groups,
-      updated_at: new Date().toISOString(),
-    });
-
-    if (drawErr) {
-      console.warn("Failed to upsert to tournament_draws:", drawErr);
-      return {
-        success: false,
-        message: `Gagal menyimpan ke server: ${drawErr.message}`,
-      };
-    }
-
-    // Try optional sync to group_standings and group_matches if tables have open policies
-    try {
-      if (supabase) {
-        for (const group of groups) {
-          for (const standing of group.standings) {
-            if (standing.teamName && !standing.teamName.includes("TBD")) {
-              await supabase.from("group_standings").upsert({
-                group_name: group.groupName.split("—")[0].trim(),
-                category: cleanKey,
-                pos: standing.pos,
-                team_id: standing.teamId,
-                team_name: standing.teamName,
-                short_name: standing.shortName,
-                matches_played: standing.matchesPlayed,
-                series_won: standing.seriesWon,
-                series_lost: standing.seriesLost,
-                racks_won: standing.racksWon,
-                racks_lost: standing.racksLost,
-                rack_diff: standing.rackDiff,
-                points: standing.points,
-                status: standing.status,
-              });
-            }
-          }
-        }
-        // Optional mirror to group_match_schedules if relational schedule table exists
-        const catLabel =
-          cleanKey === "ganda-putra"
-            ? "Ganda (Campuran)"
-            : cleanKey === "single-putra"
-            ? "Single Putra"
-            : "Single Putri";
-
-        const scheduleRows: any[] = [];
-        for (const group of groups) {
-          const pMap: Record<string, string> = {};
-          (group.standings || []).forEach((st) => {
-            if (st.teamName && st.playerName) {
-              pMap[st.teamName.trim().toLowerCase()] = st.playerName.trim();
-            }
+    // Prepare optional batch standings payload (1 single batch call instead of 27+ sequential calls)
+    const standingRows: any[] = [];
+    for (const group of groups) {
+      const shortGroupName = group.groupName.split("—")[0].trim();
+      for (const standing of group.standings) {
+        if (standing.teamName && !standing.teamName.includes("TBD")) {
+          standingRows.push({
+            group_name: shortGroupName,
+            category: cleanKey,
+            pos: standing.pos,
+            team_id: standing.teamId,
+            team_name: standing.teamName,
+            short_name: standing.shortName,
+            matches_played: standing.matchesPlayed,
+            series_won: standing.seriesWon,
+            series_lost: standing.seriesLost,
+            racks_won: standing.racksWon,
+            racks_lost: standing.racksLost,
+            rack_diff: standing.rackDiff,
+            points: standing.points,
+            status: standing.status,
           });
-          (group.matches || []).forEach((m, idx) => {
-            if (m.predictedPlayAt && m.table && m.table >= 1 && m.table <= 5) {
-              scheduleRows.push({
-                id: m.id,
-                category: cleanKey,
-                category_label: catLabel,
-                group_id: group.groupId,
-                group_name: group.groupName.split("—")[0].trim(),
-                match_number: idx + 1,
-                team1_name: m.team1,
-                team1_players: pMap[m.team1.trim().toLowerCase()] || "",
-                team2_name: m.team2,
-                team2_players: pMap[m.team2.trim().toLowerCase()] || "",
-                table_number: m.table,
-                day_number: parseInt((m.predictedDay || "").match(/Hari\s+(\d+)/i)?.[1] || "1", 10),
-                session_number: m.sessionNumber || 1,
-                predicted_date: m.predictedDate || m.predictedPlayAt.slice(0, 10),
-                predicted_day: m.predictedDay || "",
-                predicted_time: m.predictedTime || m.time || "",
-                predicted_play_at: m.predictedPlayAt,
-                status: m.status || "upcoming",
-                score1: m.score1 || 0,
-                score2: m.score2 || 0,
-                updated_at: new Date().toISOString(),
-              });
-            }
-          });
-        }
-        if (scheduleRows.length > 0) {
-          await supabase.from("group_match_schedules").upsert(scheduleRows, { onConflict: "id" });
         }
       }
-    } catch (e) {
-      // Non-critical, group_standings / group_match_schedules direct sync is optional
+    }
+
+    // Run primary tournament_draws upsert + optional batch group_standings upsert in parallel
+    const [drawResult] = await Promise.all([
+      supabase.from("tournament_draws").upsert({
+        category: cleanKey,
+        groups_data: groups,
+        updated_at: nowIso,
+      }),
+      standingRows.length > 0
+        ? supabase.from("group_standings").upsert(standingRows).then(() => null, () => null)
+        : Promise.resolve(null),
+    ]);
+
+    if (drawResult.error) {
+      console.warn("Failed to upsert to tournament_draws:", drawResult.error);
+      return {
+        success: false,
+        message: `Gagal menyimpan ke server: ${drawResult.error.message}`,
+      };
     }
 
     return {
       success: true,
-      message: `Hasil undian kategori ${categoryKey} berhasil disimpan secara permanen ke server!`,
+      message: `Data klasemen & skor kategori ${categoryKey} berhasil disimpan live ke server!`,
     };
   } catch (err: any) {
     console.error("Error saving group stage draw:", err);
