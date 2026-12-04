@@ -90,13 +90,13 @@ export const LiveReportDashboard: React.FC = () => {
     }, 4500);
   };
 
-  // Check persistent session on mount
+  // Always clear any legacy stored auth on mount so every page refresh requires password
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const savedAuth = sessionStorage.getItem(AUTH_STORAGE_KEY) || localStorage.getItem(AUTH_STORAGE_KEY);
-      if (savedAuth === "true") {
-        setIsAuthenticated(true);
-      }
+      try {
+        sessionStorage.removeItem(AUTH_STORAGE_KEY);
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+      } catch {}
     }
   }, []);
 
@@ -135,16 +135,13 @@ export const LiveReportDashboard: React.FC = () => {
     };
   }, [isAuthenticated]);
 
-  // Handle Login
+  // Handle Login (in-memory only — every browser refresh will require password again)
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError("");
     if (passwordInput === ADMIN_PASSWORD) {
       setIsAuthenticated(true);
-      if (typeof window !== "undefined") {
-        sessionStorage.setItem(AUTH_STORAGE_KEY, "true");
-        localStorage.setItem(AUTH_STORAGE_KEY, "true");
-      }
+      setPasswordInput("");
     } else {
       setAuthError("Password akses salah. Silakan periksa kembali atau hubungi Panitia TI.");
     }
