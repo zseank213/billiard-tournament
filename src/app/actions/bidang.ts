@@ -4,6 +4,54 @@ import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { INVITED_BIDANG_LIST, LIQUIPEDIA_PARTICIPANTS } from "@/lib/mock-data";
 import { ParticipantTeam, ParticipantMemberSlot } from "@/types/tournament";
 
+// Bidirectional alias groups so changing a bidang display name (short <-> full)
+// in Supabase never breaks registration matching or hides registered athletes.
+const BIDANG_ALIAS_GROUPS: string[][] = [
+  ["bpma", "pma", "pembuat materi ajar"],
+  ["bdmms", "dig", "digital marketing dan media sosial"],
+  ["sdm", "sumber daya manusia"],
+  ["konstruksi", "kon", "koordinator kepala bagian konstruksi"],
+  ["bpps", "pps", "pelayanan dan pembinaan siswa"],
+  ["bop", "ope", "operasional pengajar"],
+  ["bimp", "imp", "implementasi materi pelajaran"],
+  ["bppa", "ppa", "peningkatan prestasi akademik"],
+  [
+    "bpmm",
+    "msd",
+    "mut-sd",
+    "koordinator kepala bagian pengendali mutu materi sd dan smp",
+    "pengendali mutu materi sd dan smp",
+  ],
+  ["bld", "log", "logistik dan distribusi", "manajer logistik dan distribusi"],
+  ["bpp", "peng", "pengadaan dan pemeliharaan"],
+  ["bidang audit rekening", "arek", "koordinator kepala bagian audit rekening", "audit rekening"],
+  ["akuntansi", "akt", "manajer akuntansi"],
+  ["teknologi informasi", "it", "ti"],
+];
+
+function getBidangCanonicalGroup(value: string | null | undefined): string {
+  const norm = (value || "").trim().toLowerCase();
+  if (!norm) return "";
+  for (let i = 0; i < BIDANG_ALIAS_GROUPS.length; i++) {
+    if (BIDANG_ALIAS_GROUPS[i].includes(norm)) {
+      return `__group_${i}`;
+    }
+  }
+  return norm;
+}
+
+function isMatchingBidang(regBidangName: string | null | undefined, b: BidangRecord): boolean {
+  const rNorm = (regBidangName || "").trim().toLowerCase();
+  if (!rNorm) return false;
+  const candidates = [b.name, b.short_name, b.code]
+    .map((v) => (v || "").trim().toLowerCase())
+    .filter(Boolean);
+  if (candidates.includes(rNorm)) return true;
+
+  const rGroup = getBidangCanonicalGroup(rNorm);
+  return candidates.some((c) => getBidangCanonicalGroup(c) === rGroup);
+}
+
 export interface BidangRecord {
   id: number;
   code: string;
@@ -116,11 +164,7 @@ export async function getParticipantsWithRosters(): Promise<{
     const participants: ParticipantTeam[] = bidang.map((b) => {
       // Filter rows belonging to this bidang (sorted by created_at ascending)
       const bRegs = rawRegData
-        .filter(
-          (r) =>
-            (r.bidang_name || "").trim().toLowerCase() === (b.name || "").trim().toLowerCase() ||
-            (r.bidang_name || "").trim().toLowerCase() === (b.short_name || "").trim().toLowerCase()
-        )
+        .filter((r) => isMatchingBidang(r.bidang_name || r.club_name, b))
         .reverse();
 
       const isRegistered = bRegs.length > 0;
