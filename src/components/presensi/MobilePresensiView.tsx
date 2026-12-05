@@ -46,8 +46,8 @@ export const MobilePresensiView: React.FC = () => {
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string>("");
 
-  // Data state
-  const [selectedDate] = useState<string>(() => getTodayWIBDateISO());
+  // Data state (initialized on client to satisfy Next.js 16 Cache Components prerender)
+  const [selectedDate, setSelectedDate] = useState<string>("");
   const [allGroupsData, setAllGroupsData] = useState<Record<string, GroupStageData[]>>({});
   const [allPlayoffsData, setAllPlayoffsData] = useState<Record<string, SingleEliminationBracket>>(
     {}
@@ -80,6 +80,14 @@ export const MobilePresensiView: React.FC = () => {
     setToastMsg(msg);
     toastTimerRef.current = setTimeout(() => setToastMsg(null), 2200);
   };
+
+  // Initialize WIB date on client only (avoids Next.js 16 prerender new Date() error)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSelectedDate(getTodayWIBDateISO());
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   // Restore daily session (valid until 00:00 WIB)
   useEffect(() => {
@@ -145,6 +153,7 @@ export const MobilePresensiView: React.FC = () => {
 
   const fetchAllData = useCallback(
     async (manual = false) => {
+      if (!selectedDate) return;
       if (manual) setIsRefreshing(true);
       try {
         const [groupRes, playoffRes, attRes] = await Promise.all([
@@ -170,7 +179,7 @@ export const MobilePresensiView: React.FC = () => {
 
   // Initial fetch + Supabase Realtime sync across devices
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || !selectedDate) return;
     const initTimer = setTimeout(() => {
       void fetchAllData(false);
     }, 0);
@@ -202,7 +211,7 @@ export const MobilePresensiView: React.FC = () => {
         supabase.removeChannel(channel);
       }
     };
-  }, [isAuthenticated, fetchAllData]);
+  }, [isAuthenticated, selectedDate, fetchAllData]);
 
   const schedulePersist = (nextRecords: Record<string, AttendanceRecord>) => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);

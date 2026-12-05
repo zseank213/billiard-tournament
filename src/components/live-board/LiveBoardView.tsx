@@ -43,7 +43,7 @@ const POLL_INTERVAL_MS = 10_000;
 const ROTATE_INTERVAL_MS = 25_000;
 
 export const LiveBoardView: React.FC = () => {
-  const [todayISO] = useState<string>(() => getTodayWIBDateISO());
+  const [todayISO, setTodayISO] = useState<string>("");
   const [allGroupsData, setAllGroupsData] = useState<Record<string, GroupStageData[]>>({});
   const [allPlayoffsData, setAllPlayoffsData] = useState<Record<string, SingleEliminationBracket>>(
     {}
@@ -63,6 +63,14 @@ export const LiveBoardView: React.FC = () => {
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [slideIndex, setSlideIndex] = useState<number>(0);
   const [isPausedRotate, setIsPausedRotate] = useState<boolean>(false);
+
+  // Initialize WIB date on client only (avoids Next.js 16 prerender new Date() error)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setTodayISO(getTodayWIBDateISO());
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   // Live WIB Clock
   useEffect(() => {
@@ -103,6 +111,7 @@ export const LiveBoardView: React.FC = () => {
   // Unified data fetch with explicit error recovery
   const fetchAllData = useCallback(
     async (manualRetry = false) => {
+      if (!todayISO) return;
       if (manualRetry) setIsRetrying(true);
       try {
         const [groupRes, playoffRes, attRes, arenaRes] = await Promise.all([
@@ -136,6 +145,7 @@ export const LiveBoardView: React.FC = () => {
 
   // Hybrid Realtime + fallback polling (polling only fetches if Realtime is disconnected)
   useEffect(() => {
+    if (!todayISO) return;
     let isRealtimeActive = false;
     const initTimer = setTimeout(() => {
       void fetchAllData(false);
@@ -177,7 +187,7 @@ export const LiveBoardView: React.FC = () => {
         supabase.removeChannel(channel);
       }
     };
-  }, [fetchAllData]);
+  }, [fetchAllData, todayISO]);
 
   const checkedInKeys = useMemo(() => {
     const set = new Set<string>();
