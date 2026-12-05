@@ -24,8 +24,13 @@ import {
   Layers,
   RotateCcw,
   X,
+  UserCheck,
+  Tv,
+  Smartphone,
 } from "lucide-react";
 import { GroupStageData, GroupMatchItem, SingleEliminationBracket, BracketMatchNode } from "@/types/tournament";
+import { AttendanceDashboard } from "@/components/dashboard/AttendanceDashboard";
+import { EvaluableMatch, getTodayWIBDateISO } from "@/lib/attendance-engine";
 import { getGroupStageDraws, saveGroupStageDraw, regenerateAllPredictedSchedules } from "@/app/actions/groupStage";
 import {
   recalculateGroupStandings,
@@ -48,7 +53,7 @@ export const LiveReportDashboard: React.FC = () => {
   const [authError, setAuthError] = useState<string>("");
 
   // Navigation State
-  const [activeTab, setActiveTab] = useState<"group-stage" | "playoffs">("group-stage");
+  const [activeTab, setActiveTab] = useState<"attendance" | "group-stage" | "playoffs">("attendance");
   const [selectedCategory, setSelectedCategory] = useState<"ganda-putra" | "single-putra" | "single-putri">("ganda-putra");
   const [selectedGroupIndex, setSelectedGroupIndex] = useState<number>(0);
 
@@ -90,15 +95,44 @@ export const LiveReportDashboard: React.FC = () => {
     }, 4500);
   };
 
-  // Always clear any legacy stored auth on mount so every page refresh requires password
+  // Restore daily session (valid until 00:00 WIB) so page refresh doesn't require re-login
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      try {
-        sessionStorage.removeItem(AUTH_STORAGE_KEY);
-        localStorage.removeItem(AUTH_STORAGE_KEY);
-      } catch {}
+    if (typeof window === "undefined") return;
+    try {
+      const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { date?: string };
+        if (parsed?.date === getTodayWIBDateISO()) {
+          setIsAuthenticated(true);
+        } else {
+          localStorage.removeItem(AUTH_STORAGE_KEY);
+          sessionStorage.removeItem(AUTH_STORAGE_KEY);
+        }
+      }
+    } catch {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      sessionStorage.removeItem(AUTH_STORAGE_KEY);
     }
   }, []);
+
+  // Auto-expire session once clock passes 00:00 WIB
+  useEffect(() => {
+    if (!isAuthenticated || typeof window === "undefined") return;
+    const interval = setInterval(() => {
+      try {
+        const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+        const parsed = raw ? (JSON.parse(raw) as { date?: string }) : null;
+        if (!parsed?.date || parsed.date !== getTodayWIBDateISO()) {
+          localStorage.removeItem(AUTH_STORAGE_KEY);
+          sessionStorage.removeItem(AUTH_STORAGE_KEY);
+          setIsAuthenticated(false);
+        }
+      } catch {
+        setIsAuthenticated(false);
+      }
+    }, 60_000);
+    return () => clearInterval(interval);
+  }, [isAuthenticated]);
 
   // Fetch initial group stage & playoff data when authenticated
   useEffect(() => {
@@ -135,13 +169,21 @@ export const LiveReportDashboard: React.FC = () => {
     };
   }, [isAuthenticated]);
 
-  // Handle Login (in-memory only — every browser refresh will require password again)
+  // Handle Login (persists in localStorage until 00:00 WIB)
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError("");
     if (passwordInput === ADMIN_PASSWORD) {
       setIsAuthenticated(true);
       setPasswordInput("");
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem(
+            AUTH_STORAGE_KEY,
+            JSON.stringify({ date: getTodayWIBDateISO() })
+          );
+        } catch {}
+      }
     } else {
       setAuthError("Password akses salah. Silakan periksa kembali atau hubungi Panitia TI.");
     }
@@ -196,6 +238,14 @@ export const LiveReportDashboard: React.FC = () => {
           (updated.score1 > 0 || updated.score2 > 0)
         ) {
           updated.status = "completed" as const;
+        }
+        // Stamp or clear actual completion date (WIB)
+        if (updated.status === "completed") {
+          updated.completedDate = m.completedDate || getTodayWIBDateISO();
+          updated.completedAt = m.completedAt || new Date().toISOString();
+        } else {
+          updated.completedDate = undefined;
+          updated.completedAt = undefined;
         }
         return updated;
       }
@@ -637,6 +687,159 @@ export const LiveReportDashboard: React.FC = () => {
   };
 
   // ==========================================
+  // ATTENDANCE & READY-MATCH LIVE ACTIONS
+  // ==========================================
+  const handleRefreshTournamentData = async () => {
+    const [groupRes, playoffRes] = await Promise.all([
+      getGroupStageDraws(),
+      getPlayoffsData(),
+    ]);
+    if (groupRes.draws) {
+      setAllGroupsData(groupRes.draws);
+    }
+    if (playoffRes.playoffs) {
+      setAllPlayoffsData((prev) => ({ ...prev, ...playoffRes.playoffs }));
+    }
+  };
+
+  const handleUpdateLiveMatchFromAttendance = async (
+    match: EvaluableMatch,
+    score1: number,
+    score2: number,
+    status: "upcoming" | "live" | "completed",
+    tableNumber?: number
+  ) => {
+    if (match.stage === "group") {
+      const catGroups = allGroupsData[match.category] || [];
+      const gIdx = catGroups.findIndex((g) => g.groupId === match.groupId);
+      if (gIdx === -1) {
+        showToast("error", "Grup Tidak Ditemukan", "Gagal memperbarui pertandingan grup.");
+        return;
+      }
+
+      const targetGroup = catGroups[gIdx];
+      const todayWIB = getTodayWIBDateISO();
+      const nowIso = new Date().toISOString();
+      const updatedMatches = targetGroup.matches.map((m) =>
+        m.id === match.matchId
+          ? {
+              ...m,
+              score1,
+              score2,
+              status,
+              table: tableNumber || m.table,
+              completedDate: status === "completed" ? m.completedDate || todayWIB : undefined,
+              completedAt: status === "completed" ? m.completedAt || nowIso : undefined,
+            }
+          : m
+      );
+
+      const recalculated = recalculateGroupStandings({
+        ...targetGroup,
+        matches: updatedMatches,
+      });
+
+      const nextCatGroups = [...catGroups];
+      nextCatGroups[gIdx] = recalculated;
+
+      setAllGroupsData((prev) => ({
+        ...prev,
+        [match.category]: nextCatGroups,
+      }));
+
+      const res = await saveGroupStageDraw(match.category, nextCatGroups);
+      if (res.success) {
+        if (status === "live") {
+          showToast(
+            "success",
+            `Partai Dimulai di Meja ${tableNumber || match.table || 1}!`,
+            `${match.team1Name} vs ${match.team2Name} sekarang berstatus LIVE.`
+          );
+        } else if (status === "completed") {
+          showToast(
+            "success",
+            "Partai Selesai & Klasemen Diperbarui!",
+            `${match.team1Name} (${score1}) - (${score2}) ${match.team2Name} tersimpan.`
+          );
+        } else {
+          showToast("success", "Status Diperbarui", "Partai dikembalikan ke status upcoming.");
+        }
+      } else {
+        showToast("error", "Gagal Menyimpan", res.message);
+      }
+      return;
+    }
+
+    // Playoff match update
+    const currentBracket = allPlayoffsData[match.category];
+    if (!currentBracket) return;
+    const updatedBracket: SingleEliminationBracket = JSON.parse(JSON.stringify(currentBracket));
+    const roundKey = match.groupId as "quarterfinals" | "semifinals" | "bronzeMatch" | "grandFinal";
+    let node: BracketMatchNode | undefined;
+    if (roundKey === "quarterfinals") node = updatedBracket.quarterfinals[match.groupIndex];
+    else if (roundKey === "semifinals") node = updatedBracket.semifinals[match.groupIndex];
+    else if (roundKey === "bronzeMatch") node = updatedBracket.bronzeMatch;
+    else if (roundKey === "grandFinal") node = updatedBracket.grandFinal;
+
+    if (!node) return;
+    node.team1.score = score1;
+    node.team2.score = score2;
+    node.status = status;
+    if (tableNumber) node.tableNumber = tableNumber;
+    if (status === "completed") {
+      node.completedDate = node.completedDate || getTodayWIBDateISO();
+      node.completedAt = node.completedAt || new Date().toISOString();
+      if (score1 !== score2) {
+        node.team1.isWinner = score1 > score2;
+        node.team2.isWinner = score2 > score1;
+      }
+    } else {
+      node.completedDate = undefined;
+      node.completedAt = undefined;
+      node.team1.isWinner = false;
+      node.team2.isWinner = false;
+    }
+
+    setAllPlayoffsData((prev) => ({
+      ...prev,
+      [match.category]: updatedBracket,
+    }));
+
+    const res = await savePlayoffsData(match.category, updatedBracket);
+    if (res.success) {
+      showToast(
+        "success",
+        status === "live"
+          ? `Playoff Dimulai di Meja ${tableNumber || node.tableNumber || 1}!`
+          : "Skor Playoff Tersimpan!",
+        `${match.team1Name} vs ${match.team2Name} berhasil diperbarui.`
+      );
+    } else {
+      showToast("error", "Gagal Menyimpan Playoff", res.message);
+    }
+  };
+
+  const handleStartMatchFromAttendance = async (match: EvaluableMatch, tableNumber: number) => {
+    await handleUpdateLiveMatchFromAttendance(
+      match,
+      match.score1,
+      match.score2,
+      "live",
+      tableNumber
+    );
+  };
+
+  const handleJumpToMatchFromAttendance = (match: EvaluableMatch) => {
+    setSelectedCategory(match.category);
+    if (match.stage === "group") {
+      setSelectedGroupIndex(match.groupIndex);
+      setActiveTab("group-stage");
+    } else {
+      setActiveTab("playoffs");
+    }
+  };
+
+  // ==========================================
   // RENDER: PASSWORD ACCESS GATE (IF NOT AUTH)
   // ==========================================
   if (!isAuthenticated) {
@@ -788,7 +991,25 @@ export const LiveReportDashboard: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <a
+            href="/presensi"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 shadow-2xs"
+          >
+            <Smartphone className="w-3.5 h-3.5" />
+            <span>HP Presensi</span>
+          </a>
+          <a
+            href="/live-board"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 shadow-2xs"
+          >
+            <Tv className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Layar Proyektor</span>
+          </a>
           <button
             onClick={handleLogout}
             className="px-3.5 py-2 bg-slate-100 hover:bg-red-50 hover:text-red-700 text-slate-700 text-xs font-bold rounded-xl transition-colors border border-slate-200 flex items-center gap-1.5"
@@ -800,7 +1021,19 @@ export const LiveReportDashboard: React.FC = () => {
       </div>
 
       {/* Primary Stage Navigation Tabs */}
-      <div className="grid grid-cols-2 p-1.5 bg-slate-100 rounded-2xl border border-slate-200 shadow-inner gap-1.5">
+      <div className="grid grid-cols-1 sm:grid-cols-3 p-1.5 bg-slate-100 rounded-2xl border border-slate-200 shadow-inner gap-1.5">
+        <button
+          onClick={() => setActiveTab("attendance")}
+          className={`py-3 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all ${
+            activeTab === "attendance"
+              ? "bg-white text-slate-900 shadow-sm border border-slate-200/80"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          <UserCheck className="w-4 h-4 text-emerald-600" />
+          <span>Presensi &amp; Siap Main</span>
+        </button>
+
         <button
           onClick={() => setActiveTab("group-stage")}
           className={`py-3 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all ${
@@ -826,7 +1059,22 @@ export const LiveReportDashboard: React.FC = () => {
         </button>
       </div>
 
+      {/* Attendance & Available Matches Tab */}
+      {activeTab === "attendance" && (
+        <AttendanceDashboard
+          allGroupsData={allGroupsData}
+          allPlayoffsData={allPlayoffsData}
+          isLoadingDraws={isGroupLoading || isPlayoffLoading}
+          onStartMatch={handleStartMatchFromAttendance}
+          onUpdateLiveMatchScore={handleUpdateLiveMatchFromAttendance}
+          onJumpToMatch={handleJumpToMatchFromAttendance}
+          onRefreshTournamentData={handleRefreshTournamentData}
+          showToast={showToast}
+        />
+      )}
+
       {/* Category Selector Filter */}
+      {activeTab !== "attendance" && (
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
         <div className="flex items-center gap-2">
           <span className="text-xs font-black uppercase tracking-wider text-slate-400">
@@ -887,6 +1135,7 @@ export const LiveReportDashboard: React.FC = () => {
           </div>
         )}
       </div>
+      )}
 
       {/* ======================================================== */}
       {/* TAB 1: GROUP STAGE LIVE REPORT */}
