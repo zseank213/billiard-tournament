@@ -100,6 +100,7 @@ export interface GroupStageData {
     sessionNumber?: number; // 1..6
     completedDate?: string; // Actual completion date in WIB (YYYY-MM-DD)
     completedAt?: string; // Actual completion ISO timestamp
+    updated_at?: string; // Last updated ISO timestamp
   }[];
 }
 
@@ -138,6 +139,7 @@ export interface BracketMatchNode {
   status: "completed" | "live" | "upcoming";
   completedDate?: string;
   completedAt?: string;
+  updated_at?: string;
   nextMatchId?: string;
   lowerMatchId?: string;
 }

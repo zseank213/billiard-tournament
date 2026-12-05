@@ -74,8 +74,8 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
   onRefreshTournamentData,
   showToast,
 }) => {
-  // Date & Attendance persistence state
-  const [selectedDate, setSelectedDate] = useState<string>(() => getTodayWIBDateISO());
+  // Date & Attendance persistence state (initialized on client for Next.js 16 prerender)
+  const [selectedDate, setSelectedDate] = useState<string>("");
   const [attendanceRecords, setAttendanceRecords] = useState<Record<string, AttendanceRecord>>({});
   const [phoneDirectory, setPhoneDirectory] = useState<Record<string, string>>({});
   const [isLoadingAttendance, setIsLoadingAttendance] = useState<boolean>(true);
@@ -133,8 +133,17 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
     };
   }, []);
 
+  // Initialize WIB date on client only
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSelectedDate((prev) => prev || getTodayWIBDateISO());
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+
   // Load attendance whenever selectedDate changes
   useEffect(() => {
+    if (!selectedDate) return;
     let mounted = true;
     setIsLoadingAttendance(true);
     getAttendanceByDate(selectedDate)
@@ -157,7 +166,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
 
   // Subscribe to Supabase Realtime so check-ins from /presensi (HP) appear instantly in /dashboard
   useEffect(() => {
-    if (!isSupabaseConfigured() || !supabase) return;
+    if (!selectedDate || !isSupabaseConfigured() || !supabase) return;
 
     const refreshFromRealtime = () => {
       if (isLocalMutatingRef.current) return;
