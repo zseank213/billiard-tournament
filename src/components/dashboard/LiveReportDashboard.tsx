@@ -227,9 +227,11 @@ export const LiveReportDashboard: React.FC = () => {
           field === "score1" || field === "score2" || field === "ballDiff"
             ? Math.max(0, parseInt(value, 10) || 0)
             : value;
+        const nowIso = new Date().toISOString();
         const updated = {
           ...m,
           [field]: val,
+          updated_at: nowIso,
         };
         // Auto-switch status to completed if score is entered and status was upcoming
         if (
@@ -242,7 +244,7 @@ export const LiveReportDashboard: React.FC = () => {
         // Stamp or clear actual completion date (WIB)
         if (updated.status === "completed") {
           updated.completedDate = m.completedDate || getTodayWIBDateISO();
-          updated.completedAt = m.completedAt || new Date().toISOString();
+          updated.completedAt = m.completedAt || nowIso;
         } else {
           updated.completedDate = undefined;
           updated.completedAt = undefined;
@@ -504,9 +506,11 @@ export const LiveReportDashboard: React.FC = () => {
   ) => {
     const updatedBracket: SingleEliminationBracket = JSON.parse(JSON.stringify(currentPlayoffBracket));
 
+    const nowIso = new Date().toISOString();
     if (roundKey === "grandFinal" || roundKey === "bronzeMatch") {
       const match = updatedBracket[roundKey];
       if (!match) return;
+      match.updated_at = nowIso;
       if (field === "team1_score") match.team1.score = Math.max(0, parseInt(value, 10) || 0);
       if (field === "team2_score") match.team2.score = Math.max(0, parseInt(value, 10) || 0);
       if (field === "status") match.status = value;
@@ -519,9 +523,17 @@ export const LiveReportDashboard: React.FC = () => {
           match.status = "completed";
         }
       }
+      if (match.status === "completed") {
+        match.completedDate = match.completedDate || getTodayWIBDateISO();
+        match.completedAt = match.completedAt || nowIso;
+      } else {
+        match.completedDate = undefined;
+        match.completedAt = undefined;
+      }
     } else {
       const match = updatedBracket[roundKey][matchIndex];
       if (!match) return;
+      match.updated_at = nowIso;
       if (field === "team1_score") match.team1.score = Math.max(0, parseInt(value, 10) || 0);
       if (field === "team2_score") match.team2.score = Math.max(0, parseInt(value, 10) || 0);
       if (field === "status") match.status = value;
@@ -730,6 +742,7 @@ export const LiveReportDashboard: React.FC = () => {
               table: tableNumber || m.table,
               completedDate: status === "completed" ? m.completedDate || todayWIB : undefined,
               completedAt: status === "completed" ? m.completedAt || nowIso : undefined,
+              updated_at: nowIso,
             }
           : m
       );
@@ -782,13 +795,15 @@ export const LiveReportDashboard: React.FC = () => {
     else if (roundKey === "grandFinal") node = updatedBracket.grandFinal;
 
     if (!node) return;
+    const nowIso = new Date().toISOString();
     node.team1.score = score1;
     node.team2.score = score2;
     node.status = status;
+    node.updated_at = nowIso;
     if (tableNumber) node.tableNumber = tableNumber;
     if (status === "completed") {
       node.completedDate = node.completedDate || getTodayWIBDateISO();
-      node.completedAt = node.completedAt || new Date().toISOString();
+      node.completedAt = node.completedAt || nowIso;
       if (score1 !== score2) {
         node.team1.isWinner = score1 > score2;
         node.team2.isWinner = score2 > score1;

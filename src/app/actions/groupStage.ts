@@ -173,6 +173,7 @@ export async function updateGroupMatchScore(
     score2,
     status,
     table: tableNumber || targetGroup.matches[matchIndex].table,
+    updated_at: new Date().toISOString(),
   };
 
   // Recalculate standings
