@@ -98,6 +98,8 @@ export interface GroupStageData {
     predictedTime?: string; // e.g. "18.00 – 18.15 WIB"
     predictedPlayAt?: string; // ISO timestamptz
     sessionNumber?: number; // 1..6
+    completedDate?: string; // Actual completion date in WIB (YYYY-MM-DD)
+    completedAt?: string; // Actual completion ISO timestamp
   }[];
 }
 
@@ -134,6 +136,8 @@ export interface BracketMatchNode {
   predictedPlayAt?: string;
   raceTo?: number;
   status: "completed" | "live" | "upcoming";
+  completedDate?: string;
+  completedAt?: string;
   nextMatchId?: string;
   lowerMatchId?: string;
 }

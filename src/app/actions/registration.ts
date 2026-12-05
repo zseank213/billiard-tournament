@@ -921,18 +921,15 @@ export async function submitBidangFullRegistration(
 
       let savedRecord: Registration | null = null;
 
-      // Check if table has been migrated to the new clean schema (category ENUM: GANDA, SINGLE_PUTRA, SINGLE_PUTRI)
+      // Check if table has been migrated to the new clean schema (category ENUM: GANDA, SINGLE_PUTRA, SINGLE_PUTRI + team_label column)
       let isNewSchema = false;
       try {
-        const { data: sampleRow, error: sampleErr } = await supabase
+        const { error: teamLabelErr } = await supabase
           .from("registrations")
-          .select("category")
+          .select("team_label, category")
           .limit(1);
-        if (!sampleErr && sampleRow && sampleRow.length > 0) {
-          const cat = sampleRow[0].category;
-          if (cat === "GANDA" || cat === "SINGLE_PUTRA" || cat === "SINGLE_PUTRI") {
-            isNewSchema = true;
-          }
+        if (!teamLabelErr) {
+          isNewSchema = true;
         }
       } catch {}
 
