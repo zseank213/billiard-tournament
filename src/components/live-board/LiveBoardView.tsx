@@ -230,8 +230,8 @@ export const LiveBoardView: React.FC = () => {
     [tablesStatus]
   );
   const callQueue = useMemo(
-    () => buildCallQueue(waitingListMatches, emptyTablesCount),
-    [waitingListMatches, emptyTablesCount]
+    () => buildCallQueue(waitingListMatches, tablesStatus),
+    [waitingListMatches, tablesStatus]
   );
   const bersiapCount = callQueue.filter((c) => c.status === "bersiap").length;
 
@@ -629,7 +629,7 @@ export const LiveBoardView: React.FC = () => {
                         <span>Antrian Panggil</span>
                       </h2>
                       <span className="px-2 py-0.5 rounded-full bg-[#facc15] text-[#141414] text-[11px] font-extrabold font-mono tabular-nums">
-                        {emptyTablesCount} meja kosong
+                        {tablesStatus.length} meja · {emptyTablesCount} kosong
                       </span>
                     </div>
 
@@ -642,21 +642,21 @@ export const LiveBoardView: React.FC = () => {
                       </div>
                     ) : (
                       <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-1.5">
-                        {visibleCallQueue.map(({ match, number, status, waitingOn }) => {
+                        {visibleCallQueue.map(({ match, number, status, isActive, waitingOn, tableNumber, isTableFree }) => {
                           const isBersiap = status === "bersiap";
                           const note = formatTimingNote(match);
                           return (
                             <div
                               key={match.uid}
                               className={`rounded-xl px-2.5 py-2 flex items-start gap-2.5 ${
-                                isBersiap
+                                isActive
                                   ? "bg-gradient-to-br from-[#fef9c3]/75 via-[#fffdf5] to-[#fee2e2]/70 border-2 border-[#d91b24]/45"
                                   : "border border-stone-100"
                               }`}
                             >
                               <span
                                 className={`font-mono tabular-nums font-black pt-0.5 w-6 shrink-0 ${
-                                  isBersiap ? "text-[#d91b24] text-sm" : "text-stone-400 text-xs"
+                                  isActive ? "text-[#d91b24] text-sm" : "text-stone-400 text-xs"
                                 }`}
                               >
                                 {String(number).padStart(2, "0")}
@@ -664,7 +664,7 @@ export const LiveBoardView: React.FC = () => {
                               <div className="flex-1 min-w-0">
                                 <p
                                   className={`text-[#141414] leading-snug ${
-                                    isBersiap ? "text-sm sm:text-[15px] font-bold" : "text-xs sm:text-[13px] font-semibold truncate"
+                                    isActive ? "text-sm sm:text-[15px] font-bold" : "text-xs sm:text-[13px] font-semibold truncate"
                                   }`}
                                 >
                                   {match.team1Players.map((p) => p.displayName).join(" & ")}{" "}
@@ -679,13 +679,21 @@ export const LiveBoardView: React.FC = () => {
                               <span
                                 className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wide shrink-0 ${
                                   isBersiap
-                                    ? "bg-gradient-to-r from-[#d91b24] to-[#b91c1c] text-white"
+                                    ? isTableFree
+                                      ? "bg-gradient-to-r from-[#d91b24] to-[#b91c1c] text-white"
+                                      : "bg-white text-[#d91b24] border border-[#d91b24]/60"
                                     : status === "tunggu"
                                       ? "bg-amber-100 text-amber-900 border border-amber-300/70"
                                       : "bg-stone-100 text-stone-600"
                                 }`}
                               >
-                                {isBersiap ? "Bersiap" : status === "tunggu" ? `Tunggu ${waitingOn}` : "Antri"}
+                                {isBersiap
+                                  ? isTableFree
+                                    ? `Bersiap · M${tableNumber}`
+                                    : `Bersiap setelah M${tableNumber}`
+                                  : status === "tunggu"
+                                    ? `Tunggu ${waitingOn}`
+                                    : "Antri"}
                               </span>
                             </div>
                           );

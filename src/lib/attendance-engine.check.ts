@@ -55,18 +55,28 @@ const P = (k: string, busyTable: number | null = null) => ({
 const M = (uid: string, t1: ReturnType<typeof P>[], t2: ReturnType<typeof P>[]) =>
   ({ uid, team1Players: t1, team2Players: t2, readiness: t1.concat(t2).some((p) => p.isBusy) ? "queued" : "ready" }) as unknown as EvaluableMatch;
 
+const T = (tableNumber: number, liveUpdatedAt?: string) => ({
+  tableNumber,
+  isOccupied: !!liveUpdatedAt,
+  liveMatches: liveUpdatedAt ? [{ updatedAt: liveUpdatedAt } as EvaluableMatch] : [],
+});
 const q = buildCallQueue(
   [
     M("1", [P("fab")], [P("idham")]),
     M("2", [P("alwin", 1)], [P("ary")]),     // player live on M1
     M("3", [P("ilham")], [P("idham")]),      // shares idham with #01
     M("4", [P("ricky")], [P("som")]),
-    M("5", [P("dika")], [P("amel")]),        // only 2 tables free → ANTRI
+    M("5b", [P("x")], [P("y")]),             // 5th of 4 tables → ANTRI even though free to play
+    M("7", [P("arif")], [P("hotmar")]),
   ],
-  2
+  // M4 empty; M2 live since 10:00 (frees first), M3 since 10:10, M1 since 10:20
+  [T(1, "2026-12-07T10:20:00Z"), T(2, "2026-12-07T10:00:00Z"), T(3, "2026-12-07T10:10:00Z"), T(4)]
 );
 assert.deepEqual(
-  q.map((x) => `${x.number}:${x.status}${x.waitingOn ? " " + x.waitingOn : ""}`),
-  ["1:bersiap", "2:tunggu M1", "3:tunggu #01", "4:bersiap", "5:antri"]
+  q.map((x) =>
+    `${x.number}:${x.status}${x.tableNumber ? (x.isTableFree ? " M" : " setelah M") + x.tableNumber : ""}${x.waitingOn ? " " + x.waitingOn : ""}`
+  ),
+  ["1:bersiap M4", "2:tunggu M1", "3:tunggu #01", "4:bersiap setelah M2", "5:antri", "6:antri"]
 );
+assert.deepEqual(q.map((x) => x.isActive), [true, true, true, true, false, false], "top N = 4 tables are active cards");
 console.log("buildCallQueue OK");

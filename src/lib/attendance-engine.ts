@@ -84,6 +84,8 @@ export interface EvaluableMatch {
   predictedTime?: string;
   predictedPlayAt?: string;
   sessionNumber?: number;
+  /** Last write time of the match; for LIVE matches ≈ when it went live (later "Simpan Live" bumps it) */
+  updatedAt?: string;
   // Computed availability fields
   requiredCount: number;
   presentCount: number;
@@ -302,6 +304,8 @@ export function evaluateTournamentAttendance(params: {
     predictedTime?: string;
     predictedPlayAt?: string;
     sessionNumber?: number;
+  /** Last write time of the match; for LIVE matches ≈ when it went live (later "Simpan Live" bumps it) */
+  updatedAt?: string;
     completedDate?: string;
     completedAt?: string;
   }
@@ -368,6 +372,7 @@ export function evaluateTournamentAttendance(params: {
           predictedTime: m.predictedTime || m.time,
           predictedPlayAt: m.predictedPlayAt,
           sessionNumber: m.sessionNumber,
+          updatedAt: m.updated_at,
           completedDate: m.completedDate,
           completedAt: m.completedAt,
         });
@@ -476,6 +481,7 @@ export function evaluateTournamentAttendance(params: {
       predictedDay: node.predictedDay,
       predictedTime: node.predictedTime || node.time,
       predictedPlayAt: node.predictedPlayAt,
+      updatedAt: node.updated_at,
       completedDate: node.completedDate,
       completedAt: node.completedAt,
     });
@@ -603,6 +609,7 @@ export function evaluateTournamentAttendance(params: {
       predictedTime: m.predictedTime,
       predictedPlayAt: m.predictedPlayAt,
       sessionNumber: m.sessionNumber,
+      updatedAt: m.updatedAt,
       requiredCount,
       presentCount,
       missingPlayers,
@@ -729,41 +736,60 @@ export interface CallQueueItem {
   /** 1-based position in the Waiting List */
   number: number;
   status: CallQueueStatus;
-  /** For "tunggu": what it waits on, e.g. "M3" (player live on table 3) or "#01" (shares a player with #01) */
+  /** Top N of the Waiting List (N = active tables, 5 or 6): shown as an active card whatever its status */
+  isActive: boolean;
+  /** "bersiap": the empty table to go to now (isTableFree) or the busy table it takes next */
+  tableNumber?: number;
+  isTableFree?: boolean;
+  /** "tunggu": what it waits on, e.g. "M3" (player live on table 3) or "#01" (shares a player with #01) */
   waitingOn?: string;
 }
 
 /**
  * Turn the ordered Waiting List into one call queue for the projector board.
- * Walk in WL order: a match whose player is LIVE elsewhere → "tunggu Mx"; a match sharing a
- * player with an earlier BERSIAP match → "tunggu #NN"; otherwise BERSIAP while free tables
- * remain, then "antri". So BERSIAP never exceeds the empty tables and never double-books a player.
+ * The first N entries (N = active tables, 5 or 6 when Meja 6 is open) are the active cards, in WL
+ * order — never reordered or skipped. Each active card gets a label:
+ *   player still LIVE elsewhere → "tunggu Mx"; shares a player with an earlier active card → "tunggu #NN";
+ *   otherwise a table: empty first ("BERSIAP · M4" = go now), then occupied tables in the order they
+ *   are expected to free up ("BERSIAP setelah M2").
+ * Everything after the first N → "antri".
  */
-export function buildCallQueue(waitingList: EvaluableMatch[], emptyTables: number): CallQueueItem[] {
+export function buildCallQueue(waitingList: EvaluableMatch[], tables: LiveTableStatus[]): CallQueueItem[] {
+  const liveSince = (t: LiveTableStatus) => t.liveMatches.map((m) => m.updatedAt || "").sort()[0] || "";
+  // ponytail: "frees up first" = live the longest, estimated from updated_at (a mid-game
+  // "Simpan Live" resets it); store an explicit startedAt on go-live if this order needs to be exact
+  const slots = [
+    ...tables.filter((t) => !t.isOccupied).sort((a, b) => a.tableNumber - b.tableNumber),
+    ...tables
+      .filter((t) => t.isOccupied)
+      .sort((a, b) => liveSince(a).localeCompare(liveSince(b)) || a.tableNumber - b.tableNumber),
+  ];
   const claimed = new Map<string, number>(); // athleteKey -> number of the BERSIAP match claiming them
-  let bersiap = 0;
+  let nextSlot = 0;
 
-  return waitingList.map((match, i) => {
+  return waitingList.map((match, i): CallQueueItem => {
     const number = i + 1;
+    if (i >= tables.length) return { match, number, status: "antri", isActive: false };
+    const isActive = true;
     const players = [...match.team1Players, ...match.team2Players];
 
     const busyTables = Array.from(
       new Set(players.filter((p) => p.isBusy && p.busyTable).map((p) => `M${p.busyTable}`))
     );
     if (match.readiness === "queued" || busyTables.length > 0) {
-      return { match, number, status: "tunggu", waitingOn: busyTables.join("/") || "meja" };
+      return { match, number, status: "tunggu", isActive, waitingOn: busyTables.join("/") || "meja" };
     }
 
     const clash = players.map((p) => claimed.get(p.athleteKey)).find((n) => n !== undefined);
     if (clash !== undefined) {
-      return { match, number, status: "tunggu", waitingOn: `#${String(clash).padStart(2, "0")}` };
+      // claim these players too so a later card sharing them points at the earliest one
+      for (const p of players) if (!claimed.has(p.athleteKey)) claimed.set(p.athleteKey, number);
+      return { match, number, status: "tunggu", isActive, waitingOn: `#${String(clash).padStart(2, "0")}` };
     }
 
-    if (bersiap < emptyTables) {
-      bersiap++;
-      players.forEach((p) => claimed.set(p.athleteKey, number));
-      return { match, number, status: "bersiap" };
-    }
-    return { match, number, status: "antri" };
+    // Active cards ≤ tables and blocked cards take no slot, so a slot always exists here
+    const slot = slots[nextSlot++];
+    players.forEach((p) => claimed.set(p.athleteKey, number));
+    return { match, number, status: "bersiap", isActive, tableNumber: slot.tableNumber, isTableFree: !slot.isOccupied };
   });
 }
