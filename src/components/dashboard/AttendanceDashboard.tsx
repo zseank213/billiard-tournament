@@ -59,7 +59,8 @@ interface AttendanceDashboardProps {
   allGroupsData: Record<string, GroupStageData[]>;
   allPlayoffsData: Record<string, SingleEliminationBracket>;
   isLoadingDraws: boolean;
-  onStartMatch: (match: EvaluableMatch, tableNumber: number) => Promise<void>;
+  /** Resolves false when the server refused (another admin got there first) */
+  onStartMatch: (match: EvaluableMatch, tableNumber: number) => Promise<boolean>;
   onUpdateLiveMatchScore: (
     match: EvaluableMatch,
     score1: number,
@@ -533,8 +534,8 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
     if (!targetTable) return;
     setStartingMatchUid(match.uid);
     try {
-      await onStartMatch(match, targetTable);
-      if (waitingListUids.includes(match.uid)) {
+      const started = await onStartMatch(match, targetTable);
+      if (started && waitingListUids.includes(match.uid)) {
         void persistWaitingList(waitingListUids.filter((id) => id !== match.uid));
       }
     } finally {
