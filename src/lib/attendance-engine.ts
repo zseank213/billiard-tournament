@@ -76,6 +76,7 @@ export interface EvaluableMatch {
   team2Players: MatchPlayerStatus[];
   score1: number;
   score2: number;
+  ballDiff?: number;
   status: "upcoming" | "live" | "completed";
   table?: number;
   predictedDate?: string;
@@ -218,6 +219,7 @@ export function evaluateTournamentAttendance(params: {
   athletes: AthleteProfile[];
   allUpcomingMatches: EvaluableMatch[];
   liveMatches: EvaluableMatch[];
+  scorePendingMatches: EvaluableMatch[];
   tablesStatus: LiveTableStatus[];
   bidangList: string[];
   hasLiveOnTable6: boolean;
@@ -292,6 +294,7 @@ export function evaluateTournamentAttendance(params: {
     team2Keys: { key: string; name: string; bidang: string }[];
     score1: number;
     score2: number;
+    ballDiff?: number;
     status: "upcoming" | "live" | "completed";
     table?: number;
     predictedDate?: string;
@@ -357,6 +360,7 @@ export function evaluateTournamentAttendance(params: {
           team2Keys,
           score1: m.score1 ?? 0,
           score2: m.score2 ?? 0,
+          ballDiff: m.ballDiff ?? 0,
           status: m.status,
           table: m.table,
           predictedDate: m.predictedDate,
@@ -371,15 +375,69 @@ export function evaluateTournamentAttendance(params: {
     });
   }
 
-  // 2. Scan Playoffs brackets (only matches where both teams are real/non-placeholder)
+  // 2. Scan Playoffs brackets (only matches where both teams are real AND feeder groups/rounds are finished)
+  const isGroupLetterCompleted = (cat: CategoryKey, letter: "A" | "B" | "C" | "D"): boolean => {
+    const groups = allGroupsData[cat] || [];
+    const grp = groups.find(
+      (g) =>
+        g.groupName.toUpperCase().includes(`GRUP ${letter}`) ||
+        g.groupId.toUpperCase().includes(`GROUP-${letter}`)
+    );
+    if (!grp || !grp.matches) return false;
+    const realMatches = grp.matches.filter(
+      (m) => !isPlaceholderTeam(m.team1) && !isPlaceholderTeam(m.team2)
+    );
+    // A group finished with "skor menyusul" (completed 0-0) is NOT done yet: its standings are incomplete
+    return (
+      realMatches.length > 0 &&
+      realMatches.every((m) => m.status === "completed" && ((m.score1 ?? 0) > 0 || (m.score2 ?? 0) > 0))
+    );
+  };
+
+  const canPlayoffNodeEnterQueue = (
+    cat: CategoryKey,
+    roundKey: "quarterfinals" | "semifinals" | "bronzeMatch" | "grandFinal",
+    node: BracketMatchNode,
+    idx: number,
+    bracket: SingleEliminationBracket
+  ): boolean => {
+    if (node.status === "live" || node.status === "completed") return true;
+
+    if (roundKey === "quarterfinals") {
+      if (idx === 0 || idx === 2) {
+        return isGroupLetterCompleted(cat, "A") && isGroupLetterCompleted(cat, "B");
+      }
+      if (idx === 1 || idx === 3) {
+        return isGroupLetterCompleted(cat, "C") && isGroupLetterCompleted(cat, "D");
+      }
+      return false;
+    }
+
+    if (roundKey === "semifinals") {
+      if (!bracket.quarterfinals || bracket.quarterfinals.length === 0) {
+        return isGroupLetterCompleted(cat, "A") && isGroupLetterCompleted(cat, "B");
+      }
+      const feederIndices = idx === 0 ? [0, 1] : [2, 3];
+      return feederIndices.every((qIdx) => bracket.quarterfinals[qIdx]?.status === "completed");
+    }
+
+    // bronzeMatch & grandFinal require both semifinals completed
+    return (
+      (bracket.semifinals || []).length >= 2 &&
+      bracket.semifinals.every((sf) => sf.status === "completed")
+    );
+  };
+
   const addPlayoffNode = (
     cat: CategoryKey,
-    roundKey: string,
+    roundKey: "quarterfinals" | "semifinals" | "bronzeMatch" | "grandFinal",
     node: BracketMatchNode | undefined,
-    idx: number
+    idx: number,
+    bracket: SingleEliminationBracket
   ) => {
     if (!node) return;
     if (isPlaceholderTeam(node.team1?.name) || isPlaceholderTeam(node.team2?.name)) return;
+    if (!canPlayoffNodeEnterQueue(cat, roundKey, node, idx, bracket)) return;
 
     const t1Names = splitIndividualNames(node.team1.playerName, node.team1.name);
     const t2Names = splitIndividualNames(node.team2.playerName, node.team2.name);
@@ -426,10 +484,10 @@ export function evaluateTournamentAttendance(params: {
   for (const cat of categories) {
     const bracket = allPlayoffsData[cat];
     if (!bracket) continue;
-    (bracket.quarterfinals || []).forEach((n, i) => addPlayoffNode(cat, "quarterfinals", n, i));
-    (bracket.semifinals || []).forEach((n, i) => addPlayoffNode(cat, "semifinals", n, i));
-    addPlayoffNode(cat, "bronzeMatch", bracket.bronzeMatch, 0);
-    addPlayoffNode(cat, "grandFinal", bracket.grandFinal, 0);
+    (bracket.quarterfinals || []).forEach((n, i) => addPlayoffNode(cat, "quarterfinals", n, i, bracket));
+    (bracket.semifinals || []).forEach((n, i) => addPlayoffNode(cat, "semifinals", n, i, bracket));
+    addPlayoffNode(cat, "bronzeMatch", bracket.bronzeMatch, 0, bracket);
+    addPlayoffNode(cat, "grandFinal", bracket.grandFinal, 0, bracket);
   }
 
   // 3. First pass over rawMatches: count remaining/completed & detect currently LIVE players
@@ -479,6 +537,8 @@ export function evaluateTournamentAttendance(params: {
   // 4. Second pass: build EvaluableMatch objects for live and upcoming matches
   const allUpcomingMatches: EvaluableMatch[] = [];
   const liveMatches: EvaluableMatch[] = [];
+  // Group matches finished without a score ("skor menyusul") — admin fills them in later
+  const scorePendingMatches: EvaluableMatch[] = [];
 
   const toPlayerStatus = (p: { key: string; name: string; bidang: string }): MatchPlayerStatus => {
     const liveInfo = liveAthleteTableMap.get(p.key);
@@ -494,7 +554,8 @@ export function evaluateTournamentAttendance(params: {
   };
 
   for (const m of rawMatches) {
-    if (m.status === "completed") continue;
+    const isScorePending = m.status === "completed" && m.stage === "group" && m.score1 === 0 && m.score2 === 0;
+    if (m.status === "completed" && !isScorePending) continue;
 
     const team1Players = m.team1Keys.map(toPlayerStatus);
     const team2Players = m.team2Keys.map(toPlayerStatus);
@@ -534,6 +595,7 @@ export function evaluateTournamentAttendance(params: {
       team2Players,
       score1: m.score1,
       score2: m.score2,
+      ballDiff: m.ballDiff,
       status: m.status,
       table: m.table,
       predictedDate: m.predictedDate,
@@ -550,7 +612,9 @@ export function evaluateTournamentAttendance(params: {
       dayDiffFromToday,
     };
 
-    if (m.status === "live") {
+    if (isScorePending) {
+      scorePendingMatches.push(evaluable);
+    } else if (m.status === "live") {
       liveMatches.push(evaluable);
     } else {
       allUpcomingMatches.push(evaluable);
@@ -649,10 +713,57 @@ export function evaluateTournamentAttendance(params: {
     athletes,
     allUpcomingMatches,
     liveMatches,
+    scorePendingMatches,
     tablesStatus,
     bidangList,
     hasLiveOnTable6,
     liveTableNumbers,
     matchStats,
   };
+}
+
+export type CallQueueStatus = "bersiap" | "antri" | "tunggu";
+
+export interface CallQueueItem {
+  match: EvaluableMatch;
+  /** 1-based position in the Waiting List */
+  number: number;
+  status: CallQueueStatus;
+  /** For "tunggu": what it waits on, e.g. "M3" (player live on table 3) or "#01" (shares a player with #01) */
+  waitingOn?: string;
+}
+
+/**
+ * Turn the ordered Waiting List into one call queue for the projector board.
+ * Walk in WL order: a match whose player is LIVE elsewhere → "tunggu Mx"; a match sharing a
+ * player with an earlier BERSIAP match → "tunggu #NN"; otherwise BERSIAP while free tables
+ * remain, then "antri". So BERSIAP never exceeds the empty tables and never double-books a player.
+ */
+export function buildCallQueue(waitingList: EvaluableMatch[], emptyTables: number): CallQueueItem[] {
+  const claimed = new Map<string, number>(); // athleteKey -> number of the BERSIAP match claiming them
+  let bersiap = 0;
+
+  return waitingList.map((match, i) => {
+    const number = i + 1;
+    const players = [...match.team1Players, ...match.team2Players];
+
+    const busyTables = Array.from(
+      new Set(players.filter((p) => p.isBusy && p.busyTable).map((p) => `M${p.busyTable}`))
+    );
+    if (match.readiness === "queued" || busyTables.length > 0) {
+      return { match, number, status: "tunggu", waitingOn: busyTables.join("/") || "meja" };
+    }
+
+    const clash = players.map((p) => claimed.get(p.athleteKey)).find((n) => n !== undefined);
+    if (clash !== undefined) {
+      return { match, number, status: "tunggu", waitingOn: `#${String(clash).padStart(2, "0")}` };
+    }
+
+    if (bersiap < emptyTables) {
+      bersiap++;
+      players.forEach((p) => claimed.set(p.athleteKey, number));
+      return { match, number, status: "bersiap" };
+    }
+    return { match, number, status: "antri" };
+  });
 }

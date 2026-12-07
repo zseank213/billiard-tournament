@@ -22,9 +22,11 @@ import {
   getAttendanceByDate,
   getArenaSettings,
   saveArenaSettings,
+  getWaitingListByDate,
 } from "@/app/actions/attendance";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import {
+  buildCallQueue,
   CATEGORY_META,
   CategoryKey,
   EvaluableMatch,
@@ -49,6 +51,7 @@ export const LiveBoardView: React.FC = () => {
     {}
   );
   const [attendanceRecords, setAttendanceRecords] = useState<Record<string, AttendanceRecord>>({});
+  const [waitingListUids, setWaitingListUids] = useState<string[]>([]);
 
   // Explicit network & UI states
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -114,16 +117,18 @@ export const LiveBoardView: React.FC = () => {
       if (!todayISO) return;
       if (manualRetry) setIsRetrying(true);
       try {
-        const [groupRes, playoffRes, attRes, arenaRes] = await Promise.all([
+        const [groupRes, playoffRes, attRes, arenaRes, wlUids] = await Promise.all([
           getGroupStageDraws(),
           getPlayoffsData(),
           getAttendanceByDate(todayISO),
           getArenaSettings(),
+          getWaitingListByDate(todayISO),
         ]);
         if (groupRes.draws) setAllGroupsData(groupRes.draws);
         if (playoffRes.playoffs) setAllPlayoffsData(playoffRes.playoffs);
         setAttendanceRecords(attRes.records || {});
         setActiveTables(arenaRes.activeTables);
+        setWaitingListUids(wlUids || []);
         setSyncError(null);
         setLastUpdatedLabel(
           new Date().toLocaleTimeString("id-ID", {
@@ -211,18 +216,24 @@ export const LiveBoardView: React.FC = () => {
   const { allUpcomingMatches, tablesStatus, hasLiveOnTable6, athletes } = evaluation;
   const isTable6Active = tablesStatus.some((t) => t.tableNumber === 6);
 
-  const readyQueue = useMemo(
-    () => allUpcomingMatches.filter((m) => m.readiness === "ready"),
-    [allUpcomingMatches]
-  );
-  const queuedBusyMatches = useMemo(
-    () => allUpcomingMatches.filter((m) => m.readiness === "queued"),
-    [allUpcomingMatches]
-  );
+  // The projector board shows ONLY the operator-curated Waiting List (in its order).
+  // WL matches waiting for a player still LIVE elsewhere go to "Berpotensi Lanjut";
+  // everything else in the WL is the call queue.
+  const waitingListMatches = useMemo(() => {
+    const byUid = new Map(allUpcomingMatches.map((m) => [m.uid, m] as const));
+    return waitingListUids
+      .map((uid) => byUid.get(uid))
+      .filter((m): m is EvaluableMatch => Boolean(m));
+  }, [allUpcomingMatches, waitingListUids]);
   const emptyTablesCount = useMemo(
     () => tablesStatus.filter((t) => !t.isOccupied).length,
     [tablesStatus]
   );
+  const callQueue = useMemo(
+    () => buildCallQueue(waitingListMatches, emptyTablesCount),
+    [waitingListMatches, emptyTablesCount]
+  );
+  const bersiapCount = callQueue.filter((c) => c.status === "bersiap").length;
 
   // Build standings carousel slides
   const standingSlides = useMemo<StandingSlide[]>(() => {
@@ -266,21 +277,7 @@ export const LiveBoardView: React.FC = () => {
     return null;
   };
 
-  const formatBusyTables = (match: EvaluableMatch): string | null => {
-    if (match.readiness !== "queued" || match.busyPlayers.length === 0) return null;
-    const tables = Array.from(
-      new Set(
-        match.busyPlayers
-          .map((p) => (p.busyTable ? `M${p.busyTable}` : null))
-          .filter(Boolean)
-      )
-    );
-    return tables.length > 0 ? `Tunggu ${tables.join("/")}` : "Tunggu meja";
-  };
-
-  const nextHeroMatch = readyQueue[0] || null;
-  const upcomingRest = readyQueue.slice(1, 5);
-  const visibleQueuedBusy = queuedBusyMatches.slice(0, 4);
+  const visibleCallQueue = callQueue.slice(0, 10);
 
   return (
     <div className="fixed inset-0 z-[60] bg-[#faf8f5] text-[#141414] flex flex-col overflow-y-auto xl:overflow-hidden selection:bg-[#d91b24] selection:text-white">
@@ -608,9 +605,7 @@ export const LiveBoardView: React.FC = () => {
                             <div className="mt-4">
                               <p className="text-sm font-semibold text-stone-700">Siap digunakan</p>
                               <p className="text-xs text-stone-400 mt-0.5">
-                                {readyQueue.length > 0
-                                  ? "Menunggu antrian 01"
-                                  : "Belum ada antrian"}
+                                {bersiapCount > 0 ? "Menunggu partai BERSIAP" : "Belum ada antrian"}
                               </p>
                             </div>
                           )}
@@ -625,156 +620,79 @@ export const LiveBoardView: React.FC = () => {
 
             {/* SECTION 2: SPLIT QUEUE CARDS (4 cols) + WIDE STANDINGS (8 cols) */}
               <section className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-12 gap-4 lg:gap-5">
-                {/* LEFT (4 cols): 2 SEPARATE STACKED CARDS */}
-                <div className="xl:col-span-4 flex flex-col gap-3.5 min-h-0">
-                  {/* CARD 1: ANTRIAN SIAP MAIN */}
+                {/* LEFT (4 cols): ONE CALL QUEUE = Waiting List order, status per row */}
+                <div className="xl:col-span-4 flex flex-col min-h-0">
                   <div className="flex-1 bg-white rounded-2xl border border-stone-200/90 shadow-[0_4px_20px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col min-h-0">
                     <div className="px-4 py-2.5 bg-gradient-to-r from-[#d91b24] to-[#b91c1c] text-white flex items-center justify-between gap-2 shrink-0">
                       <h2 className="text-xs sm:text-sm font-bold tracking-tight flex items-center gap-1.5">
                         <span className="text-[#facc15] font-black tracking-tighter">{"//"}</span>
-                        <span>Antrian Siap Main</span>
+                        <span>Antrian Panggil</span>
                       </h2>
                       <span className="px-2 py-0.5 rounded-full bg-[#facc15] text-[#141414] text-[11px] font-extrabold font-mono tabular-nums">
-                        {readyQueue.length} siap
+                        {emptyTablesCount} meja kosong
                       </span>
                     </div>
 
-                    {!nextHeroMatch ? (
+                    {visibleCallQueue.length === 0 ? (
                       <div className="flex-1 flex flex-col items-center justify-center text-center p-5 space-y-1">
-                        <p className="text-sm font-semibold text-stone-700">
-                          Belum ada antrian siap main
-                        </p>
+                        <p className="text-sm font-semibold text-stone-700">Belum ada antrian panggil</p>
                         <p className="text-xs text-stone-400">
                           Peserta yang hadir silakan lapor ke meja panitia.
                         </p>
                       </div>
                     ) : (
-                      <div className="flex-1 min-h-0 p-3.5 flex flex-col justify-between gap-2.5">
-                        {/* COMPACT SPOTLIGHT: ANTRIAN #01 */}
-                        <div className="rounded-xl bg-gradient-to-br from-[#fef9c3]/75 via-[#fffdf5] to-[#fee2e2]/70 border-2 border-[#d91b24]/45 p-3 shrink-0">
-                          <div className="flex items-center justify-between gap-2 mb-1.5">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <span className="px-2 py-0.5 rounded bg-gradient-to-r from-[#d91b24] to-[#b91c1c] text-white text-[10px] font-bold -skew-x-12 inline-block shrink-0">
-                                <span className="skew-x-12 inline-block">#01 BERSIAP</span>
-                              </span>
-                              <span className="text-[11px] font-semibold text-stone-600 truncate">
-                                {CATEGORY_META[nextHeroMatch.category].shortLabel} ·{" "}
-                                {nextHeroMatch.groupName}
-                              </span>
-                            </div>
-                            {formatTimingNote(nextHeroMatch) && (
-                              <span className="px-1.5 py-0.5 rounded bg-[#facc15] text-[#141414] text-[10px] font-bold shrink-0">
-                                {formatTimingNote(nextHeroMatch)}
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="space-y-0.5">
-                            <p className="text-sm sm:text-base font-bold tracking-tight text-[#141414] leading-snug truncate">
-                              {nextHeroMatch.team1Players.map((p) => p.displayName).join(" & ")}
-                            </p>
-                            <div className="flex items-center gap-2">
-                              <span className="h-px flex-1 bg-[#d91b24]/20" />
-                              <span className="text-[9px] font-black uppercase tracking-widest text-[#d91b24]">
-                                vs
-                              </span>
-                              <span className="h-px flex-1 bg-[#d91b24]/20" />
-                            </div>
-                            <p className="text-sm sm:text-base font-bold tracking-tight text-[#141414] leading-snug truncate">
-                              {nextHeroMatch.team2Players.map((p) => p.displayName).join(" & ")}
-                            </p>
-                          </div>
-                        </div>
-
-                        {/* COMPACT QUEUE LIST 02 - 05 */}
-                        {upcomingRest.length > 0 && (
-                          <div className="divide-y divide-stone-100 flex-1 overflow-y-auto">
-                            {upcomingRest.map((match, idx) => {
-                              const qNum = String(idx + 2).padStart(2, "0");
-                              const note = formatTimingNote(match);
-                              return (
-                                <div key={match.uid} className="py-2 flex items-start gap-2">
-                                  <span className="font-mono tabular-nums text-xs font-bold text-stone-400 pt-0.5 w-5 shrink-0">
-                                    {qNum}
-                                  </span>
-                                  <div className="flex-1 min-w-0">
-                                    <p className="text-xs sm:text-[13px] font-semibold text-[#141414] leading-snug truncate">
-                                      {match.team1Players.map((p) => p.displayName).join(" & ")}{" "}
-                                      <span className="text-stone-400 font-normal">vs</span>{" "}
-                                      {match.team2Players.map((p) => p.displayName).join(" & ")}
-                                    </p>
-                                    <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-stone-500">
-                                      <span className="truncate">
-                                        {CATEGORY_META[match.category].shortLabel} · {match.groupName}
-                                      </span>
-                                      {note && (
-                                        <span className="text-amber-700 font-semibold shrink-0">
-                                          · {note}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        {readyQueue.length > 5 && (
-                          <p className="pt-1.5 border-t border-stone-100 text-[11px] text-stone-400 shrink-0">
-                            +{readyQueue.length - 5} partai siap main lainnya
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* CARD 2: BERPOTENSI LANJUT (MENUNGGU MEJA SELESAI) */}
-                  <div className="bg-white rounded-2xl border border-amber-300/80 shadow-[0_4px_16px_rgba(234,179,8,0.08)] overflow-hidden flex flex-col shrink-0">
-                    <div className="px-4 py-2.5 bg-[#fef08a] border-b border-amber-300/80 text-[#141414] flex items-center justify-between gap-2 shrink-0">
-                      <h2 className="text-xs font-black tracking-tight flex items-center gap-1.5">
-                        <span className="text-[#d91b24] font-black tracking-tighter">{"//"}</span>
-                        <span>Berpotensi Lanjut</span>
-                      </h2>
-                      <span className="px-2 py-0.5 rounded-full bg-[#141414] text-[#facc15] text-[10px] font-extrabold font-mono tabular-nums">
-                        {queuedBusyMatches.length} partai
-                      </span>
-                    </div>
-
-                    {visibleQueuedBusy.length === 0 ? (
-                      <div className="px-4 py-3 text-xs text-stone-400">
-                        Belum ada partai lanjutan yang menunggu meja selesai.
-                      </div>
-                    ) : (
-                      <div className="px-3.5 py-2 divide-y divide-stone-100 max-h-[210px] overflow-y-auto">
-                        {visibleQueuedBusy.map((match) => {
-                          const busyLabel = formatBusyTables(match);
+                      <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-1.5">
+                        {visibleCallQueue.map(({ match, number, status, waitingOn }) => {
+                          const isBersiap = status === "bersiap";
+                          const note = formatTimingNote(match);
                           return (
                             <div
                               key={match.uid}
-                              className="py-2 flex items-center justify-between gap-2"
+                              className={`rounded-xl px-2.5 py-2 flex items-start gap-2.5 ${
+                                isBersiap
+                                  ? "bg-gradient-to-br from-[#fef9c3]/75 via-[#fffdf5] to-[#fee2e2]/70 border-2 border-[#d91b24]/45"
+                                  : "border border-stone-100"
+                              }`}
                             >
-                              <div className="min-w-0">
-                                <p className="text-xs font-semibold text-[#141414] leading-snug truncate">
+                              <span
+                                className={`font-mono tabular-nums font-black pt-0.5 w-6 shrink-0 ${
+                                  isBersiap ? "text-[#d91b24] text-sm" : "text-stone-400 text-xs"
+                                }`}
+                              >
+                                {String(number).padStart(2, "0")}
+                              </span>
+                              <div className="flex-1 min-w-0">
+                                <p
+                                  className={`text-[#141414] leading-snug ${
+                                    isBersiap ? "text-sm sm:text-[15px] font-bold" : "text-xs sm:text-[13px] font-semibold truncate"
+                                  }`}
+                                >
                                   {match.team1Players.map((p) => p.displayName).join(" & ")}{" "}
                                   <span className="text-stone-400 font-normal">vs</span>{" "}
                                   {match.team2Players.map((p) => p.displayName).join(" & ")}
                                 </p>
                                 <p className="text-[10px] text-stone-500 truncate mt-0.5">
                                   {CATEGORY_META[match.category].shortLabel} · {match.groupName}
+                                  {note && <span className="text-amber-700 font-semibold"> · {note}</span>}
                                 </p>
                               </div>
-                              {busyLabel && (
-                                <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300/70 font-bold text-[10px] shrink-0">
-                                  {busyLabel}
-                                </span>
-                              )}
+                              <span
+                                className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wide shrink-0 ${
+                                  isBersiap
+                                    ? "bg-gradient-to-r from-[#d91b24] to-[#b91c1c] text-white"
+                                    : status === "tunggu"
+                                      ? "bg-amber-100 text-amber-900 border border-amber-300/70"
+                                      : "bg-stone-100 text-stone-600"
+                                }`}
+                              >
+                                {isBersiap ? "Bersiap" : status === "tunggu" ? `Tunggu ${waitingOn}` : "Antri"}
+                              </span>
                             </div>
                           );
                         })}
-                        {queuedBusyMatches.length > 4 && (
-                          <p className="pt-1.5 text-[10px] text-amber-800 font-semibold">
-                            +{queuedBusyMatches.length - 4} partai lanjutan lainnya
+                        {callQueue.length > visibleCallQueue.length && (
+                          <p className="pt-1 text-[11px] text-stone-400">
+                            +{callQueue.length - visibleCallQueue.length} partai lainnya di antrian
                           </p>
                         )}
                       </div>

@@ -294,3 +294,85 @@ export async function saveArenaSettings(
     return { success: false, message: msg };
   }
 }
+
+const WAITING_LIST_PREFIX = "waiting-list-";
+
+/**
+ * Load ordered Waiting List match UIDs for a given date (YYYY-MM-DD).
+ * Stored as an object `{ items, updatedAt }` in `tournament_draws` so `getGroupStageDraws()`
+ * (which checks `Array.isArray(row.groups_data)`) safely ignores it.
+ */
+export async function getWaitingListByDate(dateISO: string): Promise<string[]> {
+  if (!isSupabaseConfigured() || !supabase || !dateISO) {
+    return [];
+  }
+
+  const cleanDate = dateISO.trim();
+  try {
+    const { data, error } = await supabase
+      .from("tournament_draws")
+      .select("groups_data")
+      .eq("category", `${WAITING_LIST_PREFIX}${cleanDate}`)
+      .maybeSingle();
+
+    if (!error && data?.groups_data && typeof data.groups_data === "object" && !Array.isArray(data.groups_data)) {
+      const raw = (data.groups_data as { items?: unknown }).items;
+      if (Array.isArray(raw)) {
+        const seen = new Set<string>();
+        const result: string[] = [];
+        for (const item of raw) {
+          if (typeof item === "string" && item.trim() && !seen.has(item)) {
+            seen.add(item);
+            result.push(item);
+          }
+        }
+        return result;
+      }
+    }
+  } catch (err) {
+    console.warn("Failed reading waiting list:", err);
+  }
+
+  return [];
+}
+
+/**
+ * Persist ordered Waiting List match UIDs for a given date (YYYY-MM-DD).
+ */
+export async function saveWaitingListByDate(
+  dateISO: string,
+  matchUids: string[]
+): Promise<{ success: boolean; message?: string }> {
+  if (!isSupabaseConfigured() || !supabase || !dateISO) {
+    return { success: false, message: "Koneksi Supabase belum terkonfigurasi." };
+  }
+
+  const cleanDate = dateISO.trim();
+  const seen = new Set<string>();
+  const uniqueUids: string[] = [];
+  for (const uid of matchUids) {
+    if (typeof uid === "string" && uid.trim() && !seen.has(uid)) {
+      seen.add(uid);
+      uniqueUids.push(uid);
+    }
+  }
+
+  try {
+    const { error } = await supabase.from("tournament_draws").upsert({
+      category: `${WAITING_LIST_PREFIX}${cleanDate}`,
+      groups_data: {
+        items: uniqueUids,
+        updatedAt: new Date().toISOString(),
+      },
+      updated_at: new Date().toISOString(),
+    });
+
+    if (error) {
+      return { success: false, message: error.message };
+    }
+    return { success: true };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Gagal menyimpan waiting list.";
+    return { success: false, message: msg };
+  }
+}
