@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { ParticipantTeam, GroupStageData, GroupTeamStanding } from "@/types/tournament";
 import { getGroupStageDraws } from "@/app/actions/groupStage";
+import { getPrintedScheduleTables } from "@/lib/schedule-generator";
 import {
   getCategoryGroupLetters,
   generateRoundRobinPairs,
@@ -542,7 +543,8 @@ export const GroupStageView: React.FC = () => {
       score1: number;
       score2: number;
       status: string;
-      table: number;
+      table: number; // column on the printed schedule
+      playedTable?: number; // table it was actually played on (may differ)
       predictedDay: string;
       predictedDate: string;
       predictedTime: string;
@@ -556,6 +558,10 @@ export const GroupStageView: React.FC = () => {
       "single-putra": "Single Putra",
       "single-putri": "Single Putri",
     };
+
+    // `m.table` is overwritten with the table a match is actually played on; the printed
+    // (paper) table is recomputed so a moved match stays in its own cell instead of colliding
+    const printedTables = getPrintedScheduleTables(drawnGroupsMap);
 
     (["ganda-putra", "single-putra", "single-putri"] as const).forEach((catId) => {
       const groups = drawnGroupsMap[catId] || [];
@@ -583,7 +589,8 @@ export const GroupStageView: React.FC = () => {
             score1: m.score1 || 0,
             score2: m.score2 || 0,
             status: m.status || "upcoming",
-            table: m.table || 1,
+            table: printedTables.get(`${catId}:${m.id}`) ?? (m.table || 1),
+            playedTable: m.status !== "upcoming" ? m.table : undefined,
             predictedDay: m.predictedDay || "Jadwal Turnamen",
             predictedDate: m.predictedDate || "",
             predictedTime: m.predictedTime || m.time || "",
@@ -1079,6 +1086,11 @@ export const GroupStageView: React.FC = () => {
                                         >
                                           {m.categoryLabel} • {m.groupShort}
                                         </span>
+                                        {m.playedTable && m.playedTable !== m.table && (
+                                          <span className="ml-1 inline-block px-1.5 py-0.5 rounded text-[9px] font-black border bg-sky-50 text-sky-800 border-sky-200">
+                                            Main di Meja {m.playedTable}
+                                          </span>
+                                        )}
 
                                         <div
                                           className={`p-1.5 rounded-lg border text-[11px] ${

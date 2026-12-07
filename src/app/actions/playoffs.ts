@@ -373,11 +373,16 @@ export async function updatePlayoffMatchNode(
     score2: number;
     status: "upcoming" | "live" | "completed";
     tableNumber?: number;
-  }
+  },
+  /** Status the admin saw on screen; reject if another admin already moved this match on */
+  expectedStatus?: "upcoming" | "live" | "completed"
 ): Promise<{ success: boolean; message: string; updatedBracket?: SingleEliminationBracket }> {
   const res = await mutatePlayoffBracket(categoryKey.toLowerCase().trim(), (bracket) => {
     const node = getPlayoffNode(bracket, roundKey, matchIndex);
     if (!node) return { ok: false, message: "Pertandingan playoff tidak ditemukan." };
+    if (expectedStatus && node.status !== expectedStatus) {
+      return { ok: false, message: stalePlayoffMessage(node.status) };
+    }
     const decided = patch.status === "completed" && patch.score1 !== patch.score2;
 
     applyPlayoffNodePatch(bracket, {
@@ -406,22 +411,75 @@ export async function updatePlayoffMatchNode(
   };
 }
 
+function stalePlayoffMessage(status: "upcoming" | "live" | "completed"): string {
+  const label = status === "live" ? "sedang LIVE" : status === "completed" ? "sudah selesai" : "belum dimulai";
+  return `Partai playoff ini ${label} — baru diubah admin lain. Data sudah dimuat ulang, cek lagi sebelum menyimpan.`;
+}
+
+/**
+ * Upcoming → live for one playoff match; fails if another admin already started/finished it
+ * or the table is used by another LIVE match in this bracket.
+ */
+export async function startPlayoffMatch(
+  categoryKey: string,
+  roundKey: PlayoffRoundKey,
+  matchIndex: number,
+  tableNumber: number
+): Promise<{ success: boolean; message: string; updatedBracket?: SingleEliminationBracket }> {
+  const res = await mutatePlayoffBracket(categoryKey.toLowerCase().trim(), (bracket) => {
+    const node = getPlayoffNode(bracket, roundKey, matchIndex);
+    if (!node) return { ok: false, message: "Pertandingan playoff tidak ditemukan." };
+    if (node.status !== "upcoming") return { ok: false, message: stalePlayoffMessage(node.status) };
+    const all = [...(bracket.quarterfinals || []), ...(bracket.semifinals || []), bracket.bronzeMatch, bracket.grandFinal];
+    if (all.some((n) => n && n !== node && n.status === "live" && n.tableNumber === tableNumber)) {
+      return { ok: false, message: `Meja ${tableNumber} sudah dipakai partai lain yang sedang LIVE.` };
+    }
+    applyPlayoffNodePatch(bracket, { roundKey, matchIndex, fields: { status: "live", tableNumber } });
+    return { ok: true, bracket };
+  });
+
+  if (!res.ok) return { success: false, message: res.message };
+  return { success: true, message: `Partai playoff dimulai di Meja ${tableNumber}.`, updatedBracket: res.bracket };
+}
+
 /**
  * Apply field-level playoff patches onto the latest server snapshot.
  */
 export async function patchPlayoffMatches(
   categoryKey: string,
   patches: PlayoffNodePatch[]
-): Promise<{ success: boolean; message: string; updatedBracket?: SingleEliminationBracket }> {
+): Promise<{
+  success: boolean;
+  message: string;
+  updatedBracket?: SingleEliminationBracket;
+  conflicts?: { roundKey: PlayoffRoundKey; matchIndex: number; label: string }[];
+}> {
+  let conflicts: { roundKey: PlayoffRoundKey; matchIndex: number; label: string }[] = [];
   const res = await mutatePlayoffBracket(categoryKey.toLowerCase().trim(), (bracket) => {
-    for (const p of patches) applyPlayoffNodePatch(bracket, p);
+    conflicts = []; // recomputed on every optimistic-lock retry
+    for (const p of patches) {
+      const node = getPlayoffNode(bracket, p.roundKey, p.matchIndex);
+      if (node && p.baseUpdatedAt !== undefined && (node.updated_at ?? "") !== p.baseUpdatedAt) {
+        const label = node.status === "live" ? "sedang LIVE" : node.status === "completed" ? "sudah selesai" : "diubah";
+        conflicts.push({
+          roundKey: p.roundKey,
+          matchIndex: p.matchIndex,
+          label: `${node.team1.name} vs ${node.team2.name} — sekarang ${label} (${node.team1.score}-${node.team2.score})`,
+        });
+        continue;
+      }
+      applyPlayoffNodePatch(bracket, p);
+    }
     return { ok: true, bracket };
   });
 
   if (!res.ok) return { success: false, message: res.message };
   return {
     success: true,
-    message: `Bagan Playoff kategori ${categoryKey} berhasil digabungkan dan dipublikasikan live!`,
+    message: conflicts.length
+      ? `Sebagian disimpan. ${conflicts.length} partai playoff dilewati karena sudah diubah admin lain.`
+      : `Bagan Playoff kategori ${categoryKey} berhasil digabungkan dan dipublikasikan live!`,
     updatedBracket: res.bracket,
+    conflicts,
   };
 }

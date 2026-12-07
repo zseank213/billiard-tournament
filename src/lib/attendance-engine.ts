@@ -3,7 +3,7 @@ import {
   GroupStageData,
   SingleEliminationBracket,
 } from "@/types/tournament";
-import { ACTIVE_MATCH_TABLES } from "@/lib/schedule-generator";
+import { ACTIVE_MATCH_TABLES, getPrintedScheduleTables } from "@/lib/schedule-generator";
 
 export type CategoryKey = "ganda-putra" | "single-putra" | "single-putri";
 
@@ -86,6 +86,8 @@ export interface EvaluableMatch {
   sessionNumber?: number;
   /** Last write time of the match; for LIVE matches ≈ when it went live (later "Simpan Live" bumps it) */
   updatedAt?: string;
+  /** Table column on the printed schedule (recomputed via getPrintedScheduleTables), not the table it is played on */
+  scheduledTable?: number;
   // Computed availability fields
   requiredCount: number;
   presentCount: number;
@@ -239,6 +241,8 @@ export function evaluateTournamentAttendance(params: {
   } = params;
 
   const categories: CategoryKey[] = ["ganda-putra", "single-putra", "single-putri"];
+  // Paper table per group match (recomputed; `table` holds the table actually played on)
+  const printedTables = getPrintedScheduleTables(allGroupsData);
   const athleteMap = new Map<string, AthleteProfile>();
 
   // Helper to register/merge an athlete into athleteMap
@@ -306,6 +310,8 @@ export function evaluateTournamentAttendance(params: {
     sessionNumber?: number;
   /** Last write time of the match; for LIVE matches ≈ when it went live (later "Simpan Live" bumps it) */
   updatedAt?: string;
+  /** Table column on the printed schedule (recomputed via getPrintedScheduleTables), not the table it is played on */
+  scheduledTable?: number;
     completedDate?: string;
     completedAt?: string;
   }
@@ -373,6 +379,7 @@ export function evaluateTournamentAttendance(params: {
           predictedPlayAt: m.predictedPlayAt,
           sessionNumber: m.sessionNumber,
           updatedAt: m.updated_at,
+          scheduledTable: printedTables.get(`${cat}:${m.id}`) ?? (m.status === "upcoming" ? m.table : undefined),
           completedDate: m.completedDate,
           completedAt: m.completedAt,
         });
@@ -482,6 +489,7 @@ export function evaluateTournamentAttendance(params: {
       predictedTime: node.predictedTime || node.time,
       predictedPlayAt: node.predictedPlayAt,
       updatedAt: node.updated_at,
+      scheduledTable: node.status === "upcoming" ? node.tableNumber : undefined,
       completedDate: node.completedDate,
       completedAt: node.completedAt,
     });
@@ -610,6 +618,7 @@ export function evaluateTournamentAttendance(params: {
       predictedPlayAt: m.predictedPlayAt,
       sessionNumber: m.sessionNumber,
       updatedAt: m.updatedAt,
+      scheduledTable: m.scheduledTable,
       requiredCount,
       presentCount,
       missingPlayers,
@@ -727,6 +736,27 @@ export function evaluateTournamentAttendance(params: {
     liveTableNumbers,
     matchStats,
   };
+}
+
+/**
+ * Where to find this match on the panitia's printed schedule (/group-stage matrix: Hari → Sesi row
+ * → Meja column), e.g. "Hari 2 Jum, 4 Des • Sesi 4 (18.45) • Meja 3". null when unscheduled.
+ */
+export function formatScheduleRef(
+  m: Pick<EvaluableMatch, "scheduledTable" | "predictedDay" | "predictedTime" | "sessionNumber">
+): string | null {
+  const parts: string[] = [];
+  if (m.predictedDay) {
+    // "Hari 2 • Jumat, 4 Des 2026" -> "Hari 2 Jum, 4 Des"
+    const [hari, date] = m.predictedDay.split("•").map((x) => x.trim());
+    const shortDate = date?.replace(/\s*\d{4}$/, "").replace(/^(\w{3})\w*,/, "$1,");
+    parts.push(shortDate ? `${hari} ${shortDate}` : hari);
+  }
+  const start = m.predictedTime?.split(/\s|–/)[0];
+  if (m.sessionNumber) parts.push(start ? `Sesi ${m.sessionNumber} (${start})` : `Sesi ${m.sessionNumber}`);
+  else if (start) parts.push(start);
+  if (m.scheduledTable) parts.push(`Meja ${m.scheduledTable}`);
+  return parts.length ? parts.join(" • ") : null;
 }
 
 export type CallQueueStatus = "bersiap" | "antri" | "tunggu";

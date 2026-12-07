@@ -19,6 +19,8 @@ export interface PlayoffNodePatch {
   roundKey: PlayoffRoundKey;
   matchIndex: number;
   fields: PlayoffNodeFields;
+  /** Node's `updated_at` when the admin started editing it; server rejects the patch if it changed since */
+  baseUpdatedAt?: string;
 }
 
 export function getPlayoffNode(

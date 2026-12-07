@@ -45,6 +45,7 @@ import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import {
   AthleteProfile,
   CATEGORY_META,
+  formatScheduleRef,
   CategoryKey,
   EvaluableMatch,
   MatchReadiness,
@@ -59,7 +60,8 @@ interface AttendanceDashboardProps {
   allGroupsData: Record<string, GroupStageData[]>;
   allPlayoffsData: Record<string, SingleEliminationBracket>;
   isLoadingDraws: boolean;
-  onStartMatch: (match: EvaluableMatch, tableNumber: number) => Promise<void>;
+  /** Resolves false when the server refused (another admin got there first) */
+  onStartMatch: (match: EvaluableMatch, tableNumber: number) => Promise<boolean>;
   onUpdateLiveMatchScore: (
     match: EvaluableMatch,
     score1: number,
@@ -533,8 +535,8 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
     if (!targetTable) return;
     setStartingMatchUid(match.uid);
     try {
-      await onStartMatch(match, targetTable);
-      if (waitingListUids.includes(match.uid)) {
+      const started = await onStartMatch(match, targetTable);
+      if (started && waitingListUids.includes(match.uid)) {
         void persistWaitingList(waitingListUids.filter((id) => id !== match.uid));
       }
     } finally {
@@ -769,6 +771,24 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
     } catch {
       return "";
     }
+  };
+
+  // Where the match sits on the panitia's printed schedule (table/day/time/match no.),
+  // so table staff find the right paper even when the match is played on another table
+  const renderPaperRef = (match: EvaluableMatch, playingTable?: number) => {
+    const ref = formatScheduleRef(match);
+    if (!ref) return null;
+    const movedTable = playingTable && match.scheduledTable && playingTable !== match.scheduledTable;
+    return (
+      <span
+        title="Posisi partai ini di kertas jadwal panitia"
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+          movedTable ? "bg-amber-50 text-amber-900 border-amber-300" : "bg-white text-slate-600 border-slate-200"
+        }`}
+      >
+        📄 Kertas: {ref}
+      </span>
+    );
   };
 
   const renderScheduleBadge = (match: EvaluableMatch) => {
@@ -1386,6 +1406,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
                       <p className="text-[10px] font-bold text-red-700 truncate">
                         {CATEGORY_META[activeMatch.category].shortLabel} • {activeMatch.groupName}
                       </p>
+                      {renderPaperRef(activeMatch, tbl.tableNumber)}
                       <p className="text-[11px] font-bold text-slate-800 leading-tight line-clamp-2">
                         {activeMatch.team1Players.map((p) => p.displayName).join(" & ")}{" "}
                         <span className="text-red-600 font-black">
@@ -1417,6 +1438,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
                             <span className="text-slate-400">vs</span>{" "}
                             {nextAutoMatch.team2Players.map((p) => p.displayName).join(" & ")}
                           </p>
+                          {renderPaperRef(nextAutoMatch, tbl.tableNumber)}
                           <button
                             type="button"
                             disabled={startingMatchUid === nextAutoMatch.uid}
@@ -2054,6 +2076,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
                           {match.groupName}
                         </span>
                         {renderScheduleBadge(match)}
+                        {renderPaperRef(match)}
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">

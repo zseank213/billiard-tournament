@@ -19,9 +19,18 @@ export interface GroupMatchPatch {
   ballDiff?: number;
   status?: "upcoming" | "live" | "completed";
   table?: number;
-  completedDate?: string;
-  completedAt?: string;
-  updated_at?: string;
+  /**
+   * The match's `updated_at` when this admin STARTED editing it (from the Babak Grup tab).
+   * If the server copy changed since (another admin started/finished/scored it), the patch for
+   * this match is rejected instead of overwriting their work. Omit to apply unconditionally.
+   */
+  baseUpdatedAt?: string;
+}
+
+export interface MatchConflict {
+  groupId: string;
+  matchId: string;
+  label: string; // "Tim A vs Tim B — sekarang sudah selesai (2-1)"
 }
 
 export interface GroupStandingRackDiffPatch {
@@ -124,6 +133,23 @@ async function mirrorGroupStandings(cleanKey: string, groups: GroupStageData[]) 
   }
 }
 
+type MatchStatus = "upcoming" | "live" | "completed";
+
+const STATUS_LABEL: Record<MatchStatus, string> = {
+  upcoming: "belum dimulai",
+  live: "sedang LIVE",
+  completed: "sudah selesai",
+};
+
+function staleStatusMessage(serverStatus: MatchStatus): string {
+  return `Partai ini ${STATUS_LABEL[serverStatus]} — baru diubah admin lain. Data sudah dimuat ulang, cek lagi sebelum menyimpan.`;
+}
+
+function findGroupMatch(groups: GroupStageData[], groupId: string, matchId: string) {
+  const gIdx = findGroupIndex(groups, groupId);
+  return gIdx === -1 ? undefined : groups[gIdx].matches.find((m) => m.id === matchId);
+}
+
 function findGroupIndex(groups: GroupStageData[], groupId: string): number {
   return groups.findIndex(
     (g) => g.groupId === groupId || g.groupName.toLowerCase().includes(groupId.toLowerCase())
@@ -222,7 +248,13 @@ export async function getGroupStageDraws(): Promise<{
   };
 }
 
-type GroupWriteResult = { success: boolean; message: string; updatedGroups?: GroupStageData[] };
+type GroupWriteResult = {
+  success: boolean;
+  message: string;
+  updatedGroups?: GroupStageData[];
+  /** Patches skipped because another admin changed that match first */
+  conflicts?: MatchConflict[];
+};
 
 function applyMatchPatch(groups: GroupStageData[], patch: GroupMatchPatch): number {
   const groupIndex = findGroupIndex(groups, patch.groupId);
@@ -242,13 +274,9 @@ function applyMatchPatch(groups: GroupStageData[], patch: GroupMatchPatch): numb
     ...(patch.ballDiff !== undefined ? { ballDiff: Math.max(0, patch.ballDiff) } : {}),
     ...(patch.table !== undefined ? { table: patch.table } : {}),
     status: nextStatus,
-    completedDate:
-      nextStatus === "completed"
-        ? patch.completedDate || existing.completedDate || getTodayWIBDateISO()
-        : undefined,
-    completedAt:
-      nextStatus === "completed" ? patch.completedAt || existing.completedAt || nowIso : undefined,
-    updated_at: patch.updated_at || nowIso,
+    completedDate: nextStatus === "completed" ? existing.completedDate || getTodayWIBDateISO() : undefined,
+    completedAt: nextStatus === "completed" ? existing.completedAt || nowIso : undefined,
+    updated_at: nowIso,
   };
   return groupIndex;
 }
@@ -302,9 +330,16 @@ export async function updateGroupMatchScore(
   score2: number,
   status: "upcoming" | "live" | "completed",
   tableNumber?: number,
-  ballDiff?: number
+  ballDiff?: number,
+  /** Status the admin saw on screen; if the server has moved on (another admin), reject instead of overwriting */
+  expectedStatus?: MatchStatus
 ): Promise<GroupWriteResult> {
   const res = await mutateCategoryGroups(categoryKey.toLowerCase().trim(), (groups) => {
+    const current = findGroupMatch(groups, groupId, matchId);
+    if (!current) return { ok: false, message: "Grup atau pertandingan tidak ditemukan." };
+    if (expectedStatus && current.status !== expectedStatus) {
+      return { ok: false, message: staleStatusMessage(current.status) };
+    }
     const groupIndex = applyMatchPatch(groups, {
       groupId,
       matchId,
@@ -328,6 +363,35 @@ export async function updateGroupMatchScore(
 }
 
 /**
+ * Upcoming → live for one group match. Fails (no write) if another admin already started or
+ * finished it, or if the table is already used by another LIVE match in this category.
+ * Cross-category table/player conflicts are reserved first by startMatchLive (liveControl.ts).
+ */
+export async function startGroupMatch(
+  categoryKey: string,
+  groupId: string,
+  matchId: string,
+  tableNumber: number
+): Promise<GroupWriteResult> {
+  const res = await mutateCategoryGroups(categoryKey.toLowerCase().trim(), (groups) => {
+    const current = findGroupMatch(groups, groupId, matchId);
+    if (!current) return { ok: false, message: "Grup atau pertandingan tidak ditemukan." };
+    if (current.status !== "upcoming") return { ok: false, message: staleStatusMessage(current.status) };
+    const tableTaken = groups.some((g) =>
+      g.matches.some((m) => m.id !== matchId && m.status === "live" && m.table === tableNumber)
+    );
+    if (tableTaken) return { ok: false, message: `Meja ${tableNumber} sudah dipakai partai lain yang sedang LIVE.` };
+
+    const groupIndex = applyMatchPatch(groups, { groupId, matchId, status: "live", table: tableNumber });
+    groups[groupIndex] = recalculateGroupStandings(groups[groupIndex]);
+    return { ok: true, groups };
+  });
+
+  if (!res.ok) return { success: false, message: res.message };
+  return { success: true, message: `Partai dimulai di Meja ${tableNumber}.`, updatedGroups: res.groups };
+}
+
+/**
  * Patch only modified matches & manual rackDiff overrides onto the latest server snapshot
  * so concurrent edits from multiple admin tabs never overwrite each other.
  */
@@ -336,9 +400,21 @@ export async function patchGroupStageMatches(
   matchPatches: GroupMatchPatch[],
   rackDiffOverrides?: GroupStandingRackDiffPatch[]
 ): Promise<GroupWriteResult> {
+  let conflicts: MatchConflict[] = [];
   const res = await mutateCategoryGroups(categoryKey.toLowerCase().trim(), (groups) => {
+    conflicts = []; // recomputed on every optimistic-lock retry
     const touched = new Set<number>();
     for (const patch of matchPatches) {
+      const current = findGroupMatch(groups, patch.groupId, patch.matchId);
+      if (current && patch.baseUpdatedAt !== undefined && (current.updated_at ?? "") !== patch.baseUpdatedAt) {
+        const score = current.status === "upcoming" ? "" : ` (${current.score1}-${current.score2})`;
+        conflicts.push({
+          groupId: patch.groupId,
+          matchId: patch.matchId,
+          label: `${current.team1} vs ${current.team2} — sekarang ${STATUS_LABEL[current.status]}${score}`,
+        });
+        continue;
+      }
       const gIdx = applyMatchPatch(groups, patch);
       if (gIdx !== -1) touched.add(gIdx);
     }
@@ -354,8 +430,11 @@ export async function patchGroupStageMatches(
   if (!res.ok) return { success: false, message: res.message };
   return {
     success: true,
-    message: `Perubahan skor kategori ${categoryKey} berhasil digabungkan & disimpan live ke server!`,
+    message: conflicts.length
+      ? `Sebagian disimpan. ${conflicts.length} partai dilewati karena sudah diubah admin lain.`
+      : `Perubahan skor kategori ${categoryKey} berhasil digabungkan & disimpan live ke server!`,
     updatedGroups: res.groups,
+    conflicts,
   };
 }
 

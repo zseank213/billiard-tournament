@@ -470,3 +470,27 @@ export function applyPlayoffSchedulePredictions(
   return cloned;
 }
 
+
+/**
+ * Table each group match has on the PRINTED schedule (panitia's paper), keyed `${category}:${matchId}`.
+ * `match.table` is overwritten with the table a match is actually played on, so the printed table is
+ * recomputed here by re-running the (deterministic, status-independent) generator in memory — no stored
+ * data. Only kept when the recomputed Hari+Sesi equals the stored one, i.e. the paper still matches.
+ */
+export function getPrintedScheduleTables(
+  drawsByCategory: Record<string, GroupStageData[]>
+): Map<string, number> {
+  const printed = new Map<string, number>();
+  const { updatedDraws } = generateFiveTableGroupSchedule(drawsByCategory);
+  for (const [cat, groups] of Object.entries(drawsByCategory)) {
+    groups.forEach((g, gi) =>
+      g.matches.forEach((m, mi) => {
+        const r = updatedDraws[cat]?.[gi]?.matches?.[mi];
+        if (r?.table && r.id === m.id && r.predictedDay === m.predictedDay && r.sessionNumber === m.sessionNumber) {
+          printed.set(`${cat}:${m.id}`, r.table);
+        }
+      })
+    );
+  }
+  return printed;
+}

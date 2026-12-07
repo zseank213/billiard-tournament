@@ -28,6 +28,7 @@ import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import {
   buildCallQueue,
   CATEGORY_META,
+  formatScheduleRef,
   CategoryKey,
   EvaluableMatch,
   evaluateTournamentAttendance,
@@ -577,6 +578,11 @@ export const LiveBoardView: React.FC = () => {
                               <p className="text-[11px] text-amber-700 font-semibold truncate">
                                 {CATEGORY_META[active.category].shortLabel} · {active.groupName}
                               </p>
+                              {formatScheduleRef(active) && (
+                                <p className="text-[10px] text-stone-600 font-semibold truncate">
+                                  📄 Kertas: {formatScheduleRef(active)}
+                                </p>
+                              )}
                               <div className="space-y-1">
                                 <p
                                   className={`font-bold text-[#141414] leading-snug line-clamp-2 ${
@@ -675,6 +681,11 @@ export const LiveBoardView: React.FC = () => {
                                   {CATEGORY_META[match.category].shortLabel} · {match.groupName}
                                   {note && <span className="text-amber-700 font-semibold"> · {note}</span>}
                                 </p>
+                                {formatScheduleRef(match) && (
+                                  <p className="text-[10px] text-stone-600 font-semibold truncate mt-0.5">
+                                    📄 Kertas: {formatScheduleRef(match)}
+                                  </p>
+                                )}
                               </div>
                               <span
                                 className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wide shrink-0 ${

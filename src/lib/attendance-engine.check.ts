@@ -80,3 +80,17 @@ assert.deepEqual(
 );
 assert.deepEqual(q.map((x) => x.isActive), [true, true, true, true, false, false], "top N = 4 tables are active cards");
 console.log("buildCallQueue OK");
+
+// --- formatScheduleRef: the "where is it on the paper" badge
+import { formatScheduleRef } from "./attendance-engine";
+assert.equal(
+  formatScheduleRef({ scheduledTable: 3, predictedDay: "Hari 2 • Jumat, 4 Des 2026", predictedTime: "18.45 – 19.00 WIB", sessionNumber: 4 }),
+  "Hari 2 Jum, 4 Des • Sesi 4 (18.45) • Meja 3"
+);
+// started match: table no longer the paper's → no Meja, still enough to find the row
+assert.equal(
+  formatScheduleRef({ predictedDay: "Hari 1 • Kamis, 3 Des 2026", predictedTime: "18.00 – 18.15 WIB", sessionNumber: 1 }),
+  "Hari 1 Kam, 3 Des • Sesi 1 (18.00)"
+);
+assert.equal(formatScheduleRef({}), null);
+console.log("formatScheduleRef OK");
