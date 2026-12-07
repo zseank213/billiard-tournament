@@ -76,6 +76,7 @@ export interface EvaluableMatch {
   team2Players: MatchPlayerStatus[];
   score1: number;
   score2: number;
+  ballDiff?: number;
   status: "upcoming" | "live" | "completed";
   table?: number;
   predictedDate?: string;
@@ -83,6 +84,8 @@ export interface EvaluableMatch {
   predictedTime?: string;
   predictedPlayAt?: string;
   sessionNumber?: number;
+  /** Last write time of the match; for LIVE matches ≈ when it went live (later "Simpan Live" bumps it) */
+  updatedAt?: string;
   // Computed availability fields
   requiredCount: number;
   presentCount: number;
@@ -218,6 +221,7 @@ export function evaluateTournamentAttendance(params: {
   athletes: AthleteProfile[];
   allUpcomingMatches: EvaluableMatch[];
   liveMatches: EvaluableMatch[];
+  scorePendingMatches: EvaluableMatch[];
   tablesStatus: LiveTableStatus[];
   bidangList: string[];
   hasLiveOnTable6: boolean;
@@ -292,6 +296,7 @@ export function evaluateTournamentAttendance(params: {
     team2Keys: { key: string; name: string; bidang: string }[];
     score1: number;
     score2: number;
+    ballDiff?: number;
     status: "upcoming" | "live" | "completed";
     table?: number;
     predictedDate?: string;
@@ -299,6 +304,8 @@ export function evaluateTournamentAttendance(params: {
     predictedTime?: string;
     predictedPlayAt?: string;
     sessionNumber?: number;
+  /** Last write time of the match; for LIVE matches ≈ when it went live (later "Simpan Live" bumps it) */
+  updatedAt?: string;
     completedDate?: string;
     completedAt?: string;
   }
@@ -357,6 +364,7 @@ export function evaluateTournamentAttendance(params: {
           team2Keys,
           score1: m.score1 ?? 0,
           score2: m.score2 ?? 0,
+          ballDiff: m.ballDiff ?? 0,
           status: m.status,
           table: m.table,
           predictedDate: m.predictedDate,
@@ -364,6 +372,7 @@ export function evaluateTournamentAttendance(params: {
           predictedTime: m.predictedTime || m.time,
           predictedPlayAt: m.predictedPlayAt,
           sessionNumber: m.sessionNumber,
+          updatedAt: m.updated_at,
           completedDate: m.completedDate,
           completedAt: m.completedAt,
         });
@@ -371,15 +380,69 @@ export function evaluateTournamentAttendance(params: {
     });
   }
 
-  // 2. Scan Playoffs brackets (only matches where both teams are real/non-placeholder)
+  // 2. Scan Playoffs brackets (only matches where both teams are real AND feeder groups/rounds are finished)
+  const isGroupLetterCompleted = (cat: CategoryKey, letter: "A" | "B" | "C" | "D"): boolean => {
+    const groups = allGroupsData[cat] || [];
+    const grp = groups.find(
+      (g) =>
+        g.groupName.toUpperCase().includes(`GRUP ${letter}`) ||
+        g.groupId.toUpperCase().includes(`GROUP-${letter}`)
+    );
+    if (!grp || !grp.matches) return false;
+    const realMatches = grp.matches.filter(
+      (m) => !isPlaceholderTeam(m.team1) && !isPlaceholderTeam(m.team2)
+    );
+    // A group finished with "skor menyusul" (completed 0-0) is NOT done yet: its standings are incomplete
+    return (
+      realMatches.length > 0 &&
+      realMatches.every((m) => m.status === "completed" && ((m.score1 ?? 0) > 0 || (m.score2 ?? 0) > 0))
+    );
+  };
+
+  const canPlayoffNodeEnterQueue = (
+    cat: CategoryKey,
+    roundKey: "quarterfinals" | "semifinals" | "bronzeMatch" | "grandFinal",
+    node: BracketMatchNode,
+    idx: number,
+    bracket: SingleEliminationBracket
+  ): boolean => {
+    if (node.status === "live" || node.status === "completed") return true;
+
+    if (roundKey === "quarterfinals") {
+      if (idx === 0 || idx === 2) {
+        return isGroupLetterCompleted(cat, "A") && isGroupLetterCompleted(cat, "B");
+      }
+      if (idx === 1 || idx === 3) {
+        return isGroupLetterCompleted(cat, "C") && isGroupLetterCompleted(cat, "D");
+      }
+      return false;
+    }
+
+    if (roundKey === "semifinals") {
+      if (!bracket.quarterfinals || bracket.quarterfinals.length === 0) {
+        return isGroupLetterCompleted(cat, "A") && isGroupLetterCompleted(cat, "B");
+      }
+      const feederIndices = idx === 0 ? [0, 1] : [2, 3];
+      return feederIndices.every((qIdx) => bracket.quarterfinals[qIdx]?.status === "completed");
+    }
+
+    // bronzeMatch & grandFinal require both semifinals completed
+    return (
+      (bracket.semifinals || []).length >= 2 &&
+      bracket.semifinals.every((sf) => sf.status === "completed")
+    );
+  };
+
   const addPlayoffNode = (
     cat: CategoryKey,
-    roundKey: string,
+    roundKey: "quarterfinals" | "semifinals" | "bronzeMatch" | "grandFinal",
     node: BracketMatchNode | undefined,
-    idx: number
+    idx: number,
+    bracket: SingleEliminationBracket
   ) => {
     if (!node) return;
     if (isPlaceholderTeam(node.team1?.name) || isPlaceholderTeam(node.team2?.name)) return;
+    if (!canPlayoffNodeEnterQueue(cat, roundKey, node, idx, bracket)) return;
 
     const t1Names = splitIndividualNames(node.team1.playerName, node.team1.name);
     const t2Names = splitIndividualNames(node.team2.playerName, node.team2.name);
@@ -418,6 +481,7 @@ export function evaluateTournamentAttendance(params: {
       predictedDay: node.predictedDay,
       predictedTime: node.predictedTime || node.time,
       predictedPlayAt: node.predictedPlayAt,
+      updatedAt: node.updated_at,
       completedDate: node.completedDate,
       completedAt: node.completedAt,
     });
@@ -426,10 +490,10 @@ export function evaluateTournamentAttendance(params: {
   for (const cat of categories) {
     const bracket = allPlayoffsData[cat];
     if (!bracket) continue;
-    (bracket.quarterfinals || []).forEach((n, i) => addPlayoffNode(cat, "quarterfinals", n, i));
-    (bracket.semifinals || []).forEach((n, i) => addPlayoffNode(cat, "semifinals", n, i));
-    addPlayoffNode(cat, "bronzeMatch", bracket.bronzeMatch, 0);
-    addPlayoffNode(cat, "grandFinal", bracket.grandFinal, 0);
+    (bracket.quarterfinals || []).forEach((n, i) => addPlayoffNode(cat, "quarterfinals", n, i, bracket));
+    (bracket.semifinals || []).forEach((n, i) => addPlayoffNode(cat, "semifinals", n, i, bracket));
+    addPlayoffNode(cat, "bronzeMatch", bracket.bronzeMatch, 0, bracket);
+    addPlayoffNode(cat, "grandFinal", bracket.grandFinal, 0, bracket);
   }
 
   // 3. First pass over rawMatches: count remaining/completed & detect currently LIVE players
@@ -479,6 +543,8 @@ export function evaluateTournamentAttendance(params: {
   // 4. Second pass: build EvaluableMatch objects for live and upcoming matches
   const allUpcomingMatches: EvaluableMatch[] = [];
   const liveMatches: EvaluableMatch[] = [];
+  // Group matches finished without a score ("skor menyusul") — admin fills them in later
+  const scorePendingMatches: EvaluableMatch[] = [];
 
   const toPlayerStatus = (p: { key: string; name: string; bidang: string }): MatchPlayerStatus => {
     const liveInfo = liveAthleteTableMap.get(p.key);
@@ -494,7 +560,8 @@ export function evaluateTournamentAttendance(params: {
   };
 
   for (const m of rawMatches) {
-    if (m.status === "completed") continue;
+    const isScorePending = m.status === "completed" && m.stage === "group" && m.score1 === 0 && m.score2 === 0;
+    if (m.status === "completed" && !isScorePending) continue;
 
     const team1Players = m.team1Keys.map(toPlayerStatus);
     const team2Players = m.team2Keys.map(toPlayerStatus);
@@ -534,6 +601,7 @@ export function evaluateTournamentAttendance(params: {
       team2Players,
       score1: m.score1,
       score2: m.score2,
+      ballDiff: m.ballDiff,
       status: m.status,
       table: m.table,
       predictedDate: m.predictedDate,
@@ -541,6 +609,7 @@ export function evaluateTournamentAttendance(params: {
       predictedTime: m.predictedTime,
       predictedPlayAt: m.predictedPlayAt,
       sessionNumber: m.sessionNumber,
+      updatedAt: m.updatedAt,
       requiredCount,
       presentCount,
       missingPlayers,
@@ -550,7 +619,9 @@ export function evaluateTournamentAttendance(params: {
       dayDiffFromToday,
     };
 
-    if (m.status === "live") {
+    if (isScorePending) {
+      scorePendingMatches.push(evaluable);
+    } else if (m.status === "live") {
       liveMatches.push(evaluable);
     } else {
       allUpcomingMatches.push(evaluable);
@@ -649,10 +720,76 @@ export function evaluateTournamentAttendance(params: {
     athletes,
     allUpcomingMatches,
     liveMatches,
+    scorePendingMatches,
     tablesStatus,
     bidangList,
     hasLiveOnTable6,
     liveTableNumbers,
     matchStats,
   };
+}
+
+export type CallQueueStatus = "bersiap" | "antri" | "tunggu";
+
+export interface CallQueueItem {
+  match: EvaluableMatch;
+  /** 1-based position in the Waiting List */
+  number: number;
+  status: CallQueueStatus;
+  /** Top N of the Waiting List (N = active tables, 5 or 6): shown as an active card whatever its status */
+  isActive: boolean;
+  /** "bersiap": the empty table to go to now (isTableFree) or the busy table it takes next */
+  tableNumber?: number;
+  isTableFree?: boolean;
+  /** "tunggu": what it waits on, e.g. "M3" (player live on table 3) or "#01" (shares a player with #01) */
+  waitingOn?: string;
+}
+
+/**
+ * Turn the ordered Waiting List into one call queue for the projector board.
+ * The first N entries (N = active tables, 5 or 6 when Meja 6 is open) are the active cards, in WL
+ * order — never reordered or skipped. Each active card gets a label:
+ *   player still LIVE elsewhere → "tunggu Mx"; shares a player with an earlier active card → "tunggu #NN";
+ *   otherwise a table: empty first ("BERSIAP · M4" = go now), then occupied tables in the order they
+ *   are expected to free up ("BERSIAP setelah M2").
+ * Everything after the first N → "antri".
+ */
+export function buildCallQueue(waitingList: EvaluableMatch[], tables: LiveTableStatus[]): CallQueueItem[] {
+  const liveSince = (t: LiveTableStatus) => t.liveMatches.map((m) => m.updatedAt || "").sort()[0] || "";
+  // ponytail: "frees up first" = live the longest, estimated from updated_at (a mid-game
+  // "Simpan Live" resets it); store an explicit startedAt on go-live if this order needs to be exact
+  const slots = [
+    ...tables.filter((t) => !t.isOccupied).sort((a, b) => a.tableNumber - b.tableNumber),
+    ...tables
+      .filter((t) => t.isOccupied)
+      .sort((a, b) => liveSince(a).localeCompare(liveSince(b)) || a.tableNumber - b.tableNumber),
+  ];
+  const claimed = new Map<string, number>(); // athleteKey -> number of the BERSIAP match claiming them
+  let nextSlot = 0;
+
+  return waitingList.map((match, i): CallQueueItem => {
+    const number = i + 1;
+    if (i >= tables.length) return { match, number, status: "antri", isActive: false };
+    const isActive = true;
+    const players = [...match.team1Players, ...match.team2Players];
+
+    const busyTables = Array.from(
+      new Set(players.filter((p) => p.isBusy && p.busyTable).map((p) => `M${p.busyTable}`))
+    );
+    if (match.readiness === "queued" || busyTables.length > 0) {
+      return { match, number, status: "tunggu", isActive, waitingOn: busyTables.join("/") || "meja" };
+    }
+
+    const clash = players.map((p) => claimed.get(p.athleteKey)).find((n) => n !== undefined);
+    if (clash !== undefined) {
+      // claim these players too so a later card sharing them points at the earliest one
+      for (const p of players) if (!claimed.has(p.athleteKey)) claimed.set(p.athleteKey, number);
+      return { match, number, status: "tunggu", isActive, waitingOn: `#${String(clash).padStart(2, "0")}` };
+    }
+
+    // Active cards ≤ tables and blocked cards take no slot, so a slot always exists here
+    const slot = slots[nextSlot++];
+    players.forEach((p) => claimed.set(p.athleteKey, number));
+    return { match, number, status: "bersiap", isActive, tableNumber: slot.tableNumber, isTableFree: !slot.isOccupied };
+  });
 }

@@ -23,6 +23,12 @@ import {
   Radio,
   Filter,
   Check,
+  ListOrdered,
+  ArrowUp,
+  ArrowDown,
+  Trash2,
+  ListPlus,
+  PencilLine,
 } from "lucide-react";
 import { GroupStageData, SingleEliminationBracket } from "@/types/tournament";
 import {
@@ -32,6 +38,8 @@ import {
   getAthletePhoneDirectory,
   getArenaSettings,
   saveArenaSettings,
+  getWaitingListByDate,
+  saveWaitingListByDate,
 } from "@/app/actions/attendance";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import {
@@ -57,12 +65,24 @@ interface AttendanceDashboardProps {
     score1: number,
     score2: number,
     status: "upcoming" | "live" | "completed",
-    tableNumber?: number
+    tableNumber?: number,
+    ballDiff?: number
   ) => Promise<void>;
   onJumpToMatch: (match: EvaluableMatch) => void;
   onRefreshTournamentData: () => Promise<void>;
   showToast: (type: "success" | "error", title: string, message: string) => void;
 }
+
+// Quiet time after the last check-in tap before saving (batches rapid multi-taps into one write)
+const ATTENDANCE_SAVE_DEBOUNCE_MS = 800;
+
+const GROUP_FILTER_OPTIONS = [
+  { key: "A", label: "Grup A" },
+  { key: "B", label: "Grup B" },
+  { key: "C", label: "Grup C" },
+  { key: "D", label: "Grup D" },
+  { key: "playoff", label: "Babak Gugur" },
+] as const;
 
 export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
   allGroupsData,
@@ -87,14 +107,20 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
   const [athleteSearch, setAthleteSearch] = useState<string>("");
   const [selectedBidangFilter, setSelectedBidangFilter] = useState<string>("ALL");
   const [presenceFilter, setPresenceFilter] = useState<"all" | "present" | "absent">("all");
-  const [athleteGroupMode, setAthleteGroupMode] = useState<"schedule" | "bidang">("schedule");
+  const [athleteGroupMode, setAthleteGroupMode] = useState<"schedule" | "bidang">("bidang");
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
   // Right Panel (Available Matches) filters
-  const [readinessTab, setReadinessTab] = useState<"ready" | "queued" | "almost">("ready");
+  const [readinessTab, setReadinessTab] = useState<"waiting" | "ready" | "almost">("ready");
   const [scheduleFilter, setScheduleFilter] = useState<"all" | ScheduleBucket>("all");
   const [categoryFilter, setCategoryFilter] = useState<"all" | CategoryKey>("all");
+  // Checked group letters + "playoff"; default everything checked
+  const [groupFilter, setGroupFilter] = useState<string[]>([...GROUP_FILTER_OPTIONS.map((o) => o.key)]);
   const [matchSearch, setMatchSearch] = useState<string>("");
+
+  // Waiting List (ordered match UIDs persisted per date)
+  const [waitingListUids, setWaitingListUids] = useState<string[]>([]);
+  const [isSavingWaitingList, setIsSavingWaitingList] = useState<boolean>(false);
 
   // Mobile view switcher (on < lg screens)
   const [mobilePanel, setMobilePanel] = useState<"matches" | "checkin">("matches");
@@ -112,6 +138,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
   const [scoringMatch, setScoringMatch] = useState<EvaluableMatch | null>(null);
   const [modalScore1, setModalScore1] = useState<number>(0);
   const [modalScore2, setModalScore2] = useState<number>(0);
+  const [modalBallDiff, setModalBallDiff] = useState<number>(0);
   const [modalTable, setModalTable] = useState<number>(1);
   const [isSavingModalScore, setIsSavingModalScore] = useState<boolean>(false);
 
@@ -141,15 +168,16 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
     return () => clearTimeout(timer);
   }, []);
 
-  // Load attendance whenever selectedDate changes
+  // Load attendance & waiting list whenever selectedDate changes
   useEffect(() => {
     if (!selectedDate) return;
     let mounted = true;
     setIsLoadingAttendance(true);
-    getAttendanceByDate(selectedDate)
-      .then((res) => {
+    Promise.all([getAttendanceByDate(selectedDate), getWaitingListByDate(selectedDate)])
+      .then(([res, wlUids]) => {
         if (!mounted) return;
         setAttendanceRecords(res.records || {});
+        setWaitingListUids(wlUids || []);
         setIsLoadingAttendance(false);
         setLastSyncedTime(
           new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
@@ -164,7 +192,8 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
     };
   }, [selectedDate]);
 
-  // Subscribe to Supabase Realtime so check-ins from /presensi (HP) appear instantly in /dashboard
+  // Subscribe to Supabase Realtime for attendance, arena settings & waiting list
+  // (Tournament draws/playoffs Realtime is handled persistently at LiveReportDashboard level)
   useEffect(() => {
     if (!selectedDate || !isSupabaseConfigured() || !supabase) return;
 
@@ -173,10 +202,12 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
       void Promise.all([
         getAttendanceByDate(selectedDate),
         getArenaSettings(),
-      ]).then(([attRes, arenaRes]) => {
+        getWaitingListByDate(selectedDate),
+      ]).then(([attRes, arenaRes, wlUids]) => {
         if (isLocalMutatingRef.current) return;
         setAttendanceRecords(attRes.records || {});
         setActiveTables(arenaRes.activeTables);
+        setWaitingListUids(wlUids || []);
         setLastSyncedTime(
           new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
         );
@@ -193,12 +224,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "tournament_draws" },
-        () => {
-          refreshFromRealtime();
-          if (!isLocalMutatingRef.current) {
-            void onRefreshTournamentData();
-          }
-        }
+        refreshFromRealtime
       )
       .subscribe();
 
@@ -207,28 +233,71 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
         supabase.removeChannel(channel);
       }
     };
-  }, [selectedDate, onRefreshTournamentData]);
+  }, [selectedDate]);
 
-  // Persist attendance records with short debounce so rapid multi-taps batch cleanly
-  const schedulePersistAttendance = (nextRecords: Record<string, AttendanceRecord>) => {
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    isLocalMutatingRef.current = true;
-    setIsSyncing(true);
-    saveTimerRef.current = setTimeout(async () => {
-      const res = await saveAttendanceByDate(selectedDate, nextRecords);
+  // Debounced, serialized attendance persistence:
+  // - rapid check-in taps are batched into ONE save after ATTENDANCE_SAVE_DEBOUNCE_MS of quiet
+  // - never two saves in flight (the server does delete+insert per date, so overlaps could clobber)
+  // - realtime refresh stays paused while anything is pending, so un-saved ticks don't flicker back
+  const pendingAttendanceRef = useRef<{ date: string; records: Record<string, AttendanceRecord> } | null>(null);
+  const isSavingAttendanceRef = useRef<boolean>(false);
+
+  const flushAttendance = async () => {
+    if (isSavingAttendanceRef.current) return; // the in-flight save re-flushes when it finishes
+    const pending = pendingAttendanceRef.current;
+    if (!pending) return;
+    pendingAttendanceRef.current = null;
+    isSavingAttendanceRef.current = true;
+
+    const res = await saveAttendanceByDate(pending.date, pending.records);
+    isSavingAttendanceRef.current = false;
+
+    if (pendingAttendanceRef.current && !saveTimerRef.current) {
+      void flushAttendance(); // newer taps arrived during the save and their timer already fired
+      return;
+    }
+    if (!pendingAttendanceRef.current) {
       setIsSyncing(false);
       setTimeout(() => {
-        isLocalMutatingRef.current = false;
+        if (!pendingAttendanceRef.current && !isSavingAttendanceRef.current) {
+          isLocalMutatingRef.current = false;
+        }
       }, 400);
-      if (res.success) {
-        setLastSyncedTime(
-          new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
-        );
-      } else {
-        showToast("error", "Gagal Simpan Presensi", res.message);
-      }
-    }, 350);
+    }
+    if (res.success) {
+      setLastSyncedTime(
+        new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
+      );
+    } else {
+      showToast("error", "Gagal Simpan Presensi", res.message);
+    }
   };
+  const flushAttendanceRef = useRef(flushAttendance);
+  useEffect(() => {
+    flushAttendanceRef.current = flushAttendance;
+  });
+
+  const schedulePersistAttendance = (nextRecords: Record<string, AttendanceRecord>) => {
+    pendingAttendanceRef.current = { date: selectedDate, records: nextRecords };
+    isLocalMutatingRef.current = true;
+    setIsSyncing(true);
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null;
+      void flushAttendanceRef.current();
+    }, ATTENDANCE_SAVE_DEBOUNCE_MS);
+  };
+
+  // Don't lose the last taps if the admin leaves the Presensi tab inside the debounce window
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+        void flushAttendanceRef.current();
+      }
+    };
+  }, []);
 
   const checkedInKeys = useMemo(() => {
     const s = new Set<string>();
@@ -254,6 +323,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
     athletes,
     allUpcomingMatches,
     liveMatches,
+    scorePendingMatches,
     tablesStatus,
     bidangList,
     liveTableNumbers,
@@ -312,6 +382,10 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
 
   const executeMarkAllAbsent = async () => {
     setIsResettingAttendance(true);
+    // Drop any queued check-in taps so they can't overwrite the reset afterwards
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = null;
+    pendingAttendanceRef.current = null;
     setAttendanceRecords({});
     setIsSyncing(true);
     try {
@@ -361,24 +435,84 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
     }
   };
 
-  // Refresh both attendance & tournament draws
+  // Refresh both attendance, waiting list & tournament draws
   const handleRefreshAll = async () => {
     setIsRefreshingAll(true);
     try {
-      const [attRes, arenaRes] = await Promise.all([
+      const [attRes, arenaRes, wlUids] = await Promise.all([
         getAttendanceByDate(selectedDate),
         getArenaSettings(),
+        getWaitingListByDate(selectedDate),
         onRefreshTournamentData(),
       ]);
       setAttendanceRecords(attRes.records || {});
       setActiveTables(arenaRes.activeTables);
+      setWaitingListUids(wlUids || []);
       setLastSyncedTime(
         new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
       );
-      showToast("success", "Data Disinkronkan", "Presensi & status meja terbaru telah dimuat.");
+      showToast("success", "Data Disinkronkan", "Presensi, waiting list & status meja terbaru telah dimuat.");
     } finally {
       setIsRefreshingAll(false);
     }
+  };
+
+  // Waiting List persistence & management
+  const persistWaitingList = async (nextUids: string[]) => {
+    if (!selectedDate) return;
+    const seen = new Set<string>();
+    const unique: string[] = [];
+    for (const id of nextUids) {
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        unique.push(id);
+      }
+    }
+    setWaitingListUids(unique);
+    isLocalMutatingRef.current = true;
+    setIsSavingWaitingList(true);
+    try {
+      const res = await saveWaitingListByDate(selectedDate, unique);
+      if (!res.success) {
+        showToast("error", "Gagal Simpan Waiting List", res.message || "Coba lagi.");
+      }
+    } finally {
+      setIsSavingWaitingList(false);
+      setTimeout(() => {
+        isLocalMutatingRef.current = false;
+      }, 400);
+    }
+  };
+
+  const addToWaitingList = (match: EvaluableMatch) => {
+    if (waitingListUids.includes(match.uid)) return;
+    const next = [...waitingListUids, match.uid];
+    void persistWaitingList(next);
+    showToast(
+      "success",
+      `Masuk Waiting List #${next.length}`,
+      `${match.team1Name} vs ${match.team2Name} masuk antrian panggil.`
+    );
+  };
+
+  const removeFromWaitingList = (uid: string) => {
+    void persistWaitingList(waitingListUids.filter((id) => id !== uid));
+  };
+
+  const moveWaitingListItem = (uid: string, direction: "up" | "down") => {
+    const idx = waitingListUids.indexOf(uid);
+    if (idx === -1) return;
+    const targetIdx = direction === "up" ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= waitingListUids.length) return;
+    const next = [...waitingListUids];
+    [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
+    void persistWaitingList(next);
+  };
+
+  const clearWaitingList = () => {
+    if (waitingListUids.length === 0) return;
+    void persistWaitingList([]);
+    showToast("success", "Waiting List Dikosongkan", "Semua partai dikembalikan ke daftar Player Ready.");
   };
 
   // Available (empty) tables
@@ -400,6 +534,9 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
     setStartingMatchUid(match.uid);
     try {
       await onStartMatch(match, targetTable);
+      if (waitingListUids.includes(match.uid)) {
+        void persistWaitingList(waitingListUids.filter((id) => id !== match.uid));
+      }
     } finally {
       setStartingMatchUid(null);
     }
@@ -410,6 +547,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
     setScoringMatch(match);
     setModalScore1(match.score1);
     setModalScore2(match.score2);
+    setModalBallDiff(match.ballDiff ?? 0);
     setModalTable(match.table || 1);
   };
 
@@ -417,20 +555,23 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
     if (!scoringMatch) return;
     setIsSavingModalScore(true);
     try {
-      await onUpdateLiveMatchScore(scoringMatch, modalScore1, modalScore2, newStatus, modalTable);
+      await onUpdateLiveMatchScore(
+        scoringMatch,
+        modalScore1,
+        modalScore2,
+        newStatus,
+        modalTable,
+        scoringMatch.stage === "group" ? modalBallDiff : undefined
+      );
       setScoringMatch(null);
     } finally {
       setIsSavingModalScore(false);
     }
   };
 
-  // Derived KPI counts
+  // Derived KPI counts & mutually exclusive Waiting List vs Player Ready lists
   const readyMatchesAll = useMemo(
     () => allUpcomingMatches.filter((m) => m.readiness === "ready"),
-    [allUpcomingMatches]
-  );
-  const queuedMatchesAll = useMemo(
-    () => allUpcomingMatches.filter((m) => m.readiness === "queued"),
     [allUpcomingMatches]
   );
   const almostMatchesAll = useMemo(
@@ -438,20 +579,60 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
     [allUpcomingMatches]
   );
 
-  const readyTodayCount = useMemo(
-    () => readyMatchesAll.filter((m) => m.scheduleBucket === "today").length,
-    [readyMatchesAll]
-  );
-  const readyOverdueCount = useMemo(
-    () => readyMatchesAll.filter((m) => m.scheduleBucket === "overdue").length,
-    [readyMatchesAll]
-  );
-  const readyAdvanceCount = useMemo(
-    () => readyMatchesAll.filter((m) => m.scheduleBucket === "advance").length,
-    [readyMatchesAll]
+  const waitingListSet = useMemo(() => new Set(waitingListUids), [waitingListUids]);
+
+  const waitingListMatches = useMemo(() => {
+    const byUid = new Map<string, EvaluableMatch>();
+    for (const m of allUpcomingMatches) {
+      byUid.set(m.uid, m);
+    }
+    const list: EvaluableMatch[] = [];
+    for (const uid of waitingListUids) {
+      const m = byUid.get(uid);
+      if (m) list.push(m);
+    }
+    return list;
+  }, [allUpcomingMatches, waitingListUids]);
+
+  const waitingListReadyMatches = useMemo(
+    () => waitingListMatches.filter((m) => m.readiness === "ready"),
+    [waitingListMatches]
   );
 
-  // Filtered athletes grouped by generated Schedule (default) or by Bidang
+  // Player Ready = all-present matches (free to play OR waiting for a player still LIVE on
+  // another table), excluding the Waiting List. allUpcomingMatches is pre-sorted ready → queued.
+  const playerReadyMatches = useMemo(
+    () =>
+      allUpcomingMatches.filter(
+        (m) => (m.readiness === "ready" || m.readiness === "queued") && !waitingListSet.has(m.uid)
+      ),
+    [allUpcomingMatches, waitingListSet]
+  );
+  const playerReadyFreeMatches = useMemo(
+    () => readyMatchesAll.filter((m) => !waitingListSet.has(m.uid)),
+    [readyMatchesAll, waitingListSet]
+  );
+  const busyPlayerReadyCount = playerReadyMatches.length - playerReadyFreeMatches.length;
+
+  const nextAutoMatch = waitingListReadyMatches[0] || playerReadyFreeMatches[0] || null;
+  const nextAutoLabel = waitingListReadyMatches[0]
+    ? "Berikutnya: Waiting List #1"
+    : "Berikutnya: Player Ready #1";
+
+  const readyTodayCount = useMemo(
+    () => playerReadyFreeMatches.filter((m) => m.scheduleBucket === "today").length,
+    [playerReadyFreeMatches]
+  );
+  const readyOverdueCount = useMemo(
+    () => playerReadyFreeMatches.filter((m) => m.scheduleBucket === "overdue").length,
+    [playerReadyFreeMatches]
+  );
+  const readyAdvanceCount = useMemo(
+    () => playerReadyFreeMatches.filter((m) => m.scheduleBucket === "advance").length,
+    [playerReadyFreeMatches]
+  );
+
+  // Filtered athletes grouped by Bidang (default) or by generated Schedule
   const filteredAthleteGroups = useMemo(() => {
     const q = athleteSearch.trim().toLowerCase();
     const filtered = athletes.filter((a) => {
@@ -544,16 +725,19 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
   // Filtered matches for right panel
   const visibleMatches = useMemo(() => {
     const base =
-      readinessTab === "ready"
-        ? readyMatchesAll
-        : readinessTab === "queued"
-          ? queuedMatchesAll
+      readinessTab === "waiting"
+        ? waitingListMatches
+        : readinessTab === "ready"
+          ? playerReadyMatches
           : almostMatchesAll;
 
     const q = matchSearch.trim().toLowerCase();
     return base.filter((m) => {
       if (scheduleFilter !== "all" && m.scheduleBucket !== scheduleFilter) return false;
       if (categoryFilter !== "all" && m.category !== categoryFilter) return false;
+      const groupKey =
+        m.stage === "playoff" ? "playoff" : m.groupName.toUpperCase().match(/GRUP ([A-D])/)?.[1];
+      if (groupKey && !groupFilter.includes(groupKey)) return false;
       if (q) {
         const playerText = [
           ...m.team1Players.map((p) => p.displayName),
@@ -566,11 +750,12 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
     });
   }, [
     readinessTab,
-    readyMatchesAll,
-    queuedMatchesAll,
+    waitingListMatches,
+    playerReadyMatches,
     almostMatchesAll,
     scheduleFilter,
     categoryFilter,
+    groupFilter,
     matchSearch,
   ]);
 
@@ -698,7 +883,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
                   </span>
                 </div>
                 <h3 className="text-base font-black text-slate-900 mt-1">
-                  Update Skor / Selesaikan Partai
+                  {scoringMatch.status === "completed" ? "Input Skor Menyusul" : "Update Skor / Selesaikan Partai"}
                 </h3>
               </div>
               <button
@@ -752,41 +937,99 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
                   className="w-16 h-10 text-center text-base font-black rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500"
                 />
               </div>
+
+              {scoringMatch.stage === "group" && (
+                <>
+                  <div className="border-t border-slate-200" />
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-black text-slate-800">Selisih Sisa Bola (±)</p>
+                      <p className="text-[11px] text-slate-500">
+                        Jumlah bola lawan tersisa di meja (opsional)
+                      </p>
+                    </div>
+                    <input
+                      type="number"
+                      min={0}
+                      max={15}
+                      value={modalBallDiff}
+                      onChange={(e) => setModalBallDiff(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                      className="w-16 h-10 text-center text-base font-black rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500"
+                    />
+                  </div>
+                </>
+              )}
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-2 pt-1">
-              <button
-                type="button"
-                disabled={isSavingModalScore}
-                onClick={() => handleSaveModalScore("completed")}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all disabled:opacity-50"
-              >
-                {isSavingModalScore ? (
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <CheckCircle2 className="w-4 h-4" />
-                )}
-                <span>Selesai (Completed)</span>
-              </button>
-              <button
-                type="button"
-                disabled={isSavingModalScore}
-                onClick={() => handleSaveModalScore("live")}
-                className="py-2.5 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all disabled:opacity-50"
-              >
-                <Save className="w-3.5 h-3.5" />
-                <span>Simpan Live</span>
-              </button>
-              <button
-                type="button"
-                disabled={isSavingModalScore}
-                onClick={() => handleSaveModalScore("upcoming")}
-                className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-red-50 hover:text-red-700 text-slate-600 text-xs font-bold transition-all disabled:opacity-50"
-                title="Batalkan status live dan kembalikan ke upcoming"
-              >
-                Batal Live
-              </button>
-            </div>
+            {(() => {
+              const isZeroScore = modalScore1 === 0 && modalScore2 === 0;
+              const isPlayoff = scoringMatch.stage === "playoff";
+              const isPlayoffTie = isPlayoff && modalScore1 === modalScore2;
+              // Group stage may finish 0-0 = "skor menyusul": standings ignore 0-0, admin fills it later.
+              // Playoffs always need a winner (it advances to the next round).
+              const skipScore = !isPlayoff && isZeroScore;
+              const isPendingEdit = scoringMatch.status === "completed";
+              const cannotComplete = isPlayoffTie || (isPendingEdit && isZeroScore);
+              return (
+                <>
+                  {(cannotComplete || skipScore) && (
+                    <div className="flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] font-bold text-amber-900">
+                      <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <span>
+                        {isPlayoffTie
+                          ? "Skor babak gugur tidak boleh seri — tentukan pemenang sebelum menyelesaikan partai."
+                          : isPendingEdit
+                            ? "Isi skor akhir partai ini supaya poinnya masuk klasemen."
+                            : "Skor boleh diisi nanti. Meja langsung kosong, partai masuk daftar \"Skor Belum Diinput\" dan belum dihitung di klasemen."}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={isSavingModalScore || cannotComplete}
+                      onClick={() => handleSaveModalScore("completed")}
+                      className={`flex-1 py-2.5 px-4 rounded-xl text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
+                        skipScore && !isPendingEdit
+                          ? "bg-amber-500 hover:bg-amber-600"
+                          : "bg-emerald-600 hover:bg-emerald-700"
+                      }`}
+                    >
+                      {isSavingModalScore ? (
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="w-4 h-4" />
+                      )}
+                      <span>
+                        {isPendingEdit ? "Simpan Skor" : skipScore ? "Selesai, Skor Menyusul" : "Selesai (Completed)"}
+                      </span>
+                    </button>
+                    {!isPendingEdit && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={isSavingModalScore}
+                          onClick={() => handleSaveModalScore("live")}
+                          className="py-2.5 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all disabled:opacity-50"
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          <span>Simpan Live</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isSavingModalScore}
+                          onClick={() => handleSaveModalScore("upcoming")}
+                          className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-red-50 hover:text-red-700 text-slate-600 text-xs font-bold transition-all disabled:opacity-50"
+                          title="Batalkan status live dan kembalikan ke upcoming"
+                        >
+                          Batal Live
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -875,7 +1118,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
       </div>
 
       {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <div className="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4 shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">
@@ -916,6 +1159,29 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
         <button
           type="button"
           onClick={() => {
+            setReadinessTab("waiting");
+            setMobilePanel("matches");
+          }}
+          className="text-left bg-indigo-50/80 hover:bg-indigo-50 rounded-2xl border border-indigo-200 p-3.5 sm:p-4 shadow-2xs transition-colors"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-indigo-700">
+              Waiting List
+            </span>
+            <ListOrdered className="w-4 h-4 text-indigo-600" />
+          </div>
+          <div className="mt-1.5 flex items-baseline gap-1.5">
+            <span className="text-2xl font-black text-indigo-900">{waitingListMatches.length}</span>
+            <span className="text-xs font-bold text-indigo-600">partai</span>
+          </div>
+          <p className="text-[11px] text-indigo-700/90 mt-1 truncate">
+            {waitingListReadyMatches.length} siap masuk meja
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
             setReadinessTab("ready");
             setMobilePanel("matches");
           }}
@@ -923,12 +1189,12 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
         >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-black uppercase tracking-wider text-emerald-700">
-              Siap Panggil
+              Player Ready
             </span>
             <PlayCircle className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="mt-1.5 flex items-baseline gap-1.5">
-            <span className="text-2xl font-black text-emerald-800">{readyMatchesAll.length}</span>
+            <span className="text-2xl font-black text-emerald-800">{playerReadyMatches.length}</span>
             <span className="text-xs font-bold text-emerald-600">partai</span>
           </div>
           <p className="text-[11px] text-emerald-700/90 mt-1 truncate">
@@ -973,10 +1239,48 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
             <span className="text-xs font-bold text-slate-400">partai</span>
           </div>
           <p className="text-[11px] text-slate-500 mt-1">
-            {queuedMatchesAll.length} partai antre meja selesai
+            {busyPlayerReadyCount} partai Player Ready masih menunggu pemain selesai main
           </p>
         </button>
       </div>
+
+      {/* Score-pending reminder: group matches finished via "Selesai, Skor Menyusul" */}
+      {scorePendingMatches.length > 0 && (
+        <details className="group bg-amber-50 rounded-2xl border border-amber-300 p-3.5 sm:p-4">
+          <summary className="flex items-center gap-2 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
+            <ChevronDown className="w-4 h-4 text-amber-700 shrink-0 -rotate-90 group-open:rotate-0 transition-transform" />
+            <PencilLine className="w-4 h-4 text-amber-700" />
+            <h3 className="text-xs font-black uppercase tracking-wider text-amber-900">
+              Skor Belum Diinput ({scorePendingMatches.length})
+            </h3>
+            <span className="text-[11px] font-semibold text-amber-800">
+              — belum dihitung di klasemen; Babak Gugur grupnya tertahan sampai diisi
+            </span>
+          </summary>
+          <div className="divide-y divide-amber-200/70 mt-2">
+            {scorePendingMatches.map((m) => (
+              <div key={m.uid} className="py-1.5 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-900 truncate">
+                    {m.team1Name} <span className="text-slate-400 font-normal">vs</span> {m.team2Name}
+                  </p>
+                  <p className="text-[10px] text-slate-500 truncate">
+                    {CATEGORY_META[m.category].shortLabel} · {m.groupName}
+                    {m.table ? ` · Meja ${m.table}` : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openScoreModal(m)}
+                  className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-black shrink-0"
+                >
+                  Input Skor
+                </button>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
 
       {/* Live Tables Occupancy Strip (Meja 1 - 6, open/close any table) */}
       <div className="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4 shadow-2xs space-y-2.5">
@@ -1099,23 +1403,31 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
                     </div>
                   ) : (
                     <div className="mt-2 space-y-2">
-                      {readyMatchesAll[0] ? (
+                      {nextAutoMatch ? (
                         <>
-                          <p className="text-[10px] font-black uppercase text-emerald-700">
-                            Berikutnya: Antrian #1
+                          <p
+                            className={`text-[10px] font-black uppercase ${
+                              waitingListReadyMatches[0] ? "text-indigo-700" : "text-emerald-700"
+                            }`}
+                          >
+                            {nextAutoLabel}
                           </p>
                           <p className="text-[11px] font-bold text-slate-700 leading-tight line-clamp-2">
-                            {readyMatchesAll[0].team1Players.map((p) => p.displayName).join(" & ")}{" "}
+                            {nextAutoMatch.team1Players.map((p) => p.displayName).join(" & ")}{" "}
                             <span className="text-slate-400">vs</span>{" "}
-                            {readyMatchesAll[0].team2Players.map((p) => p.displayName).join(" & ")}
+                            {nextAutoMatch.team2Players.map((p) => p.displayName).join(" & ")}
                           </p>
                           <button
                             type="button"
-                            disabled={startingMatchUid === readyMatchesAll[0].uid}
-                            onClick={() => handleStartMatchClick(readyMatchesAll[0], tbl.tableNumber)}
-                            className="w-full py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black transition-colors flex items-center justify-center gap-1 disabled:opacity-50"
+                            disabled={startingMatchUid === nextAutoMatch.uid}
+                            onClick={() => handleStartMatchClick(nextAutoMatch, tbl.tableNumber)}
+                            className={`w-full py-1.5 px-2 rounded-lg text-white text-[11px] font-black transition-colors flex items-center justify-center gap-1 disabled:opacity-50 ${
+                              waitingListReadyMatches[0]
+                                ? "bg-indigo-600 hover:bg-indigo-700"
+                                : "bg-emerald-600 hover:bg-emerald-700"
+                            }`}
                           >
-                            {startingMatchUid === readyMatchesAll[0].uid ? (
+                            {startingMatchUid === nextAutoMatch.uid ? (
                               <RefreshCw className="w-3 h-3 animate-spin" />
                             ) : (
                               <PlayCircle className="w-3.5 h-3.5" />
@@ -1155,7 +1467,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
             }`}
         >
           <PlayCircle className="w-4 h-4 text-emerald-600" />
-          <span>Partai Siap ({readyMatchesAll.length})</span>
+          <span>WL ({waitingListMatches.length}) · Ready ({playerReadyMatches.length})</span>
         </button>
         <button
           type="button"
@@ -1465,6 +1777,26 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
             <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-2xl">
               <button
                 type="button"
+                onClick={() => setReadinessTab("waiting")}
+                className={`py-2 px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all ${readinessTab === "waiting"
+                    ? "bg-indigo-600 text-white shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                  }`}
+              >
+                <ListOrdered className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Waiting List</span>
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] ${readinessTab === "waiting"
+                      ? "bg-white/20 text-white"
+                      : "bg-indigo-100 text-indigo-700"
+                    }`}
+                >
+                  {waitingListMatches.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setReadinessTab("ready")}
                 className={`py-2 px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all ${readinessTab === "ready"
                     ? "bg-emerald-600 text-white shadow-xs"
@@ -1472,34 +1804,14 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
                   }`}
               >
                 <PlayCircle className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">Antrian Siap</span>
+                <span className="truncate">Player Ready</span>
                 <span
                   className={`px-1.5 py-0.2 rounded-full text-[10px] ${readinessTab === "ready"
                       ? "bg-white/20 text-white"
                       : "bg-emerald-100 text-emerald-700"
                     }`}
                 >
-                  {readyMatchesAll.length}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setReadinessTab("queued")}
-                className={`py-2 px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all ${readinessTab === "queued"
-                    ? "bg-amber-500 text-white shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                  }`}
-              >
-                <Clock className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">Antre Meja</span>
-                <span
-                  className={`px-1.5 py-0.2 rounded-full text-[10px] ${readinessTab === "queued"
-                      ? "bg-white/20 text-white"
-                      : "bg-amber-100 text-amber-800"
-                    }`}
-                >
-                  {queuedMatchesAll.length}
+                  {playerReadyMatches.length}
                 </span>
               </button>
 
@@ -1588,34 +1900,95 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
                   />
                 </div>
               </div>
+
+              <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filter grup / babak">
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1 mr-1">
+                  <Filter className="w-3 h-3" />
+                  Grup:
+                </span>
+                {GROUP_FILTER_OPTIONS.map((opt) => {
+                  const checked = groupFilter.includes(opt.key);
+                  return (
+                    <label
+                      key={opt.key}
+                      className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer select-none transition-all ${checked
+                          ? "bg-slate-900 text-white"
+                          : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                        }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setGroupFilter((prev) =>
+                            checked ? prev.filter((k) => k !== opt.key) : [...prev, opt.key]
+                          )
+                        }
+                        className="w-3 h-3 accent-red-600"
+                      />
+                      {opt.label}
+                    </label>
+                  );
+                })}
+              </div>
             </div>
           </div>
+
+          {/* Waiting List Header Bar */}
+          {readinessTab === "waiting" && waitingListMatches.length > 0 && (
+            <div className="bg-indigo-50/90 border border-indigo-200 rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2 min-w-0">
+                <ListOrdered className="w-4 h-4 text-indigo-700 shrink-0" />
+                <span className="text-xs font-black text-indigo-950">
+                  {waitingListMatches.length} Partai di Waiting List
+                </span>
+                {isSavingWaitingList && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700">
+                    <RefreshCw className="w-3 h-3 animate-spin" />
+                    Menyimpan...
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={clearWaitingList}
+                className="px-2.5 py-1 rounded-lg bg-white hover:bg-red-50 text-red-600 border border-indigo-200 hover:border-red-200 text-[11px] font-black flex items-center gap-1 transition-colors"
+              >
+                <Trash2 className="w-3 h-3" />
+                <span>Kosongkan WL</span>
+              </button>
+            </div>
+          )}
 
           {/* Match List */}
           {visibleMatches.length === 0 ? (
             <div className="bg-white rounded-3xl border border-dashed border-slate-300 p-10 text-center space-y-2">
               <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
-                {readinessTab === "ready" ? (
+                {readinessTab === "waiting" ? (
+                  <ListOrdered className="w-6 h-6" />
+                ) : readinessTab === "ready" ? (
                   <PlayCircle className="w-6 h-6" />
-                ) : readinessTab === "queued" ? (
-                  <Clock className="w-6 h-6" />
                 ) : (
                   <Users className="w-6 h-6" />
                 )}
               </div>
               <p className="text-sm font-black text-slate-700">
-                {checkedInKeys.size === 0
-                  ? "Belum ada peserta yang di-check-in"
-                  : readinessTab === "ready"
-                    ? "Belum ada partai yang siap dipanggil saat ini"
-                    : readinessTab === "queued"
-                      ? "Tidak ada partai yang sedang mengantre meja"
+                {readinessTab === "waiting"
+                  ? waitingListMatches.length === 0
+                    ? "Waiting List masih kosong"
+                    : "Tidak ada partai Waiting List yang cocok dengan filter"
+                  : checkedInKeys.size === 0
+                    ? "Belum ada peserta yang di-check-in"
+                    : readinessTab === "ready"
+                      ? "Tidak ada Player Ready lain di luar Waiting List"
                       : "Tidak ada partai yang menunggu lawan"}
               </p>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
-                {checkedInKeys.size === 0
-                  ? "Mulai centang kehadiran peserta di panel Daftar Presensi. Begitu kedua tim/pemain hadir, partai mereka langsung muncul di sini — termasuk partai dari jadwal hari lain!"
-                  : "Coba ubah filter hari/kategori, atau tandai kehadiran peserta lain di panel presensi."}
+                {readinessTab === "waiting"
+                  ? "Klik tombol '+ Waiting List' pada partai di tab Player Ready untuk menyusun antrian panggil khusus."
+                  : checkedInKeys.size === 0
+                    ? "Mulai centang kehadiran peserta di panel Daftar Presensi. Begitu kedua tim/pemain hadir, partai mereka langsung muncul di sini — termasuk partai dari jadwal hari lain!"
+                    : "Coba ubah filter hari/kategori, atau tandai kehadiran peserta lain di panel presensi."}
               </p>
             </div>
           ) : (
@@ -1624,35 +1997,53 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
                 const chosenTable = getDefaultTableForMatch(match);
                 const isStarting = startingMatchUid === match.uid;
                 const catMeta = CATEGORY_META[match.category];
-                const queueNumber =
-                  match.readiness === "ready"
-                    ? readyMatchesAll.findIndex((m) => m.uid === match.uid) + 1
-                    : idx + 1;
+                const wlIndex = waitingListMatches.findIndex((m) => m.uid === match.uid);
+                const wlPosition = wlIndex + 1;
+                const readyIndex = playerReadyMatches.findIndex((m) => m.uid === match.uid) + 1;
+                const isInWaitingTab = readinessTab === "waiting";
+                const isFirstHighlight = isInWaitingTab
+                  ? wlPosition === 1
+                  : match.readiness === "ready" && readyIndex === 1;
 
                 return (
                   <div
                     key={match.uid}
-                    className={`bg-white rounded-2xl border p-4 shadow-2xs transition-all space-y-3 ${match.readiness === "ready"
-                        ? queueNumber === 1
-                          ? "border-emerald-400 ring-1 ring-emerald-200/70"
-                          : "border-emerald-200 hover:border-emerald-300"
-                        : match.readiness === "queued"
-                          ? "border-amber-200"
-                          : "border-slate-200"
+                    className={`bg-white rounded-2xl border p-4 shadow-2xs transition-all space-y-3 ${isInWaitingTab
+                        ? isFirstHighlight
+                          ? "border-indigo-400 ring-1 ring-indigo-200/80"
+                          : "border-indigo-200 hover:border-indigo-300"
+                        : match.readiness === "ready"
+                          ? isFirstHighlight
+                            ? "border-emerald-400 ring-1 ring-emerald-200/70"
+                            : "border-emerald-200 hover:border-emerald-300"
+                          : match.readiness === "queued"
+                            ? "border-amber-200"
+                            : "border-slate-200"
                       }`}
                   >
                     {/* Card Header: Queue Number + Category + Group + Schedule Bucket */}
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        {match.readiness === "ready" && (
+                        {isInWaitingTab ? (
                           <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase ${queueNumber === 1
-                                ? "bg-emerald-600 text-white"
-                                : "bg-slate-900 text-white"
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase ${wlPosition === 1
+                                ? "bg-indigo-600 text-white"
+                                : "bg-indigo-100 text-indigo-800"
                               }`}
                           >
-                            Antrian #{queueNumber}
+                            Waiting List #{wlPosition}
                           </span>
+                        ) : (
+                          match.readiness === "ready" && (
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase ${readyIndex === 1
+                                  ? "bg-emerald-600 text-white"
+                                  : "bg-slate-900 text-white"
+                                }`}
+                            >
+                              Ready #{readyIndex > 0 ? readyIndex : idx + 1}
+                            </span>
+                          )
                         )}
                         <span
                           className={`px-2 py-0.5 rounded-md text-[10px] font-black border ${catMeta.badgeClass}`}
@@ -1665,9 +2056,43 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
                         {renderScheduleBadge(match)}
                       </div>
 
-                      <span className="text-[11px] font-black text-slate-500">
-                        Hadir {match.presentCount}/{match.requiredCount}
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isInWaitingTab && (
+                          <div className="flex items-center gap-1 mr-1">
+                            <button
+                              type="button"
+                              disabled={wlIndex <= 0}
+                              onClick={() => moveWaitingListItem(match.uid, "up")}
+                              className="p-1 rounded-lg bg-slate-100 hover:bg-indigo-100 text-slate-600 hover:text-indigo-700 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                              title="Naikkan urutan"
+                              aria-label="Naikkan urutan"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={wlIndex === -1 || wlIndex >= waitingListMatches.length - 1}
+                              onClick={() => moveWaitingListItem(match.uid, "down")}
+                              className="p-1 rounded-lg bg-slate-100 hover:bg-indigo-100 text-slate-600 hover:text-indigo-700 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                              title="Turunkan urutan"
+                              aria-label="Turunkan urutan"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeFromWaitingList(match.uid)}
+                              className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-black transition-colors"
+                              title="Keluarkan dari Waiting List"
+                            >
+                              Hapus
+                            </button>
+                          </div>
+                        )}
+                        <span className="text-[11px] font-black text-slate-500">
+                          Hadir {match.presentCount}/{match.requiredCount}
+                        </span>
+                      </div>
                     </div>
 
                     {/* Teams & Individual Players */}
@@ -1777,7 +2202,18 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
                               })}
                             </div>
 
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {readinessTab === "ready" && (
+                                <button
+                                  type="button"
+                                  onClick={() => addToWaitingList(match)}
+                                  className="px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-black flex items-center gap-1 transition-colors"
+                                  title="Masukkan partai ini ke Waiting List prioritas"
+                                >
+                                  <ListPlus className="w-3.5 h-3.5" />
+                                  <span>+ Waiting List</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => onJumpToMatch(match)}
@@ -1790,7 +2226,11 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
                                 type="button"
                                 disabled={isStarting}
                                 onClick={() => handleStartMatchClick(match, chosenTable)}
-                                className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-xs transition-all disabled:opacity-50"
+                                className={`flex-1 sm:flex-none px-4 py-2 rounded-xl active:scale-[0.98] text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-xs transition-all disabled:opacity-50 ${
+                                  isInWaitingTab
+                                    ? "bg-indigo-600 hover:bg-indigo-700"
+                                    : "bg-emerald-600 hover:bg-emerald-700"
+                                }`}
                               >
                                 {isStarting ? (
                                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -1805,16 +2245,32 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
                           <div className="w-full flex items-center justify-between gap-2 flex-wrap bg-amber-50/70 border border-amber-200/80 rounded-xl px-3 py-2">
                             <span className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
                               <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                              Semua meja (1–{totalTablesCount}) sedang LIVE — masuk Antrian #{queueNumber}, langsung main begitu ada meja selesai.
+                              Semua meja (1–{totalTablesCount}) sedang LIVE —{" "}
+                              {isInWaitingTab
+                                ? `Waiting List #${wlPosition}`
+                                : `Ready #${readyIndex > 0 ? readyIndex : idx + 1}`}
+                              , langsung main begitu ada meja selesai.
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => onJumpToMatch(match)}
-                              className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-amber-200 text-[11px] font-bold flex items-center gap-1 shrink-0"
-                            >
-                              <span>Tab Skor</span>
-                              <ArrowUpRight className="w-3 h-3" />
-                            </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {readinessTab === "ready" && (
+                                <button
+                                  type="button"
+                                  onClick={() => addToWaitingList(match)}
+                                  className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-black flex items-center gap-1"
+                                >
+                                  <ListPlus className="w-3 h-3" />
+                                  <span>+ Waiting List</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => onJumpToMatch(match)}
+                                className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-amber-200 text-[11px] font-bold flex items-center gap-1"
+                              >
+                                <span>Tab Skor</span>
+                                <ArrowUpRight className="w-3 h-3" />
+                              </button>
+                            </div>
                           </div>
                         )}
                       </div>
@@ -1832,6 +2288,36 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
                             selesai bermain.
                           </span>
                         </p>
+                        {readinessTab === "ready" && (
+                          <button
+                            type="button"
+                            onClick={() => addToWaitingList(match)}
+                            className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-black flex items-center gap-1 shrink-0"
+                          >
+                            <ListPlus className="w-3 h-3" />
+                            <span>+ Waiting List</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {isInWaitingTab && (match.readiness === "almost" || match.readiness === "waiting") && (
+                      <div className="flex items-center justify-between gap-2 flex-wrap bg-sky-50/70 border border-sky-200/80 rounded-xl px-3 py-2">
+                        <p className="text-xs font-bold text-sky-900 flex items-center gap-1.5">
+                          <AlertCircle className="w-4 h-4 text-sky-600 shrink-0" />
+                          <span>
+                            {match.missingPlayers.length} pemain belum ditandai hadir di presensi:{" "}
+                            {match.missingPlayers.map((p) => p.displayName).join(", ")}
+                          </span>
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => onJumpToMatch(match)}
+                          className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-sky-200 text-[11px] font-bold flex items-center gap-1 shrink-0"
+                        >
+                          <span>Tab Skor</span>
+                          <ArrowUpRight className="w-3 h-3" />
+                        </button>
                       </div>
                     )}
 

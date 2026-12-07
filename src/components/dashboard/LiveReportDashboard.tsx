@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   Trophy,
   TableProperties,
@@ -31,19 +31,149 @@ import {
 import { GroupStageData, GroupMatchItem, SingleEliminationBracket, BracketMatchNode } from "@/types/tournament";
 import { AttendanceDashboard } from "@/components/dashboard/AttendanceDashboard";
 import { EvaluableMatch, getTodayWIBDateISO } from "@/lib/attendance-engine";
-import { getGroupStageDraws, saveGroupStageDraw, regenerateAllPredictedSchedules } from "@/app/actions/groupStage";
+import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import {
+  getGroupStageDraws,
+  saveGroupStageDraw,
+  regenerateAllPredictedSchedules,
+  updateGroupMatchScore,
+  patchGroupStageMatches,
+  resetSingleGroupScores,
+  GroupMatchPatch,
+  GroupStandingRackDiffPatch,
+} from "@/app/actions/groupStage";
 import {
   recalculateGroupStandings,
-  syncPlayoffBracketWithGroups,
   getCategoryGroupLetters,
   isTwoGroupCategory,
   getDefendingChampionBadge,
 } from "@/lib/tournament-calc";
-import { getPlayoffsData, savePlayoffsData, populatePlayoffsFromGroupStage } from "@/app/actions/playoffs";
+import {
+  getPlayoffsData,
+  savePlayoffsData,
+  populatePlayoffsFromGroupStage,
+  updatePlayoffMatchNode,
+  patchPlayoffMatches,
+} from "@/app/actions/playoffs";
+import {
+  PlayoffNodeFields,
+  PlayoffNodePatch,
+  PlayoffRoundKey,
+  applyPlayoffNodePatch,
+} from "@/lib/playoff-patch";
 import { LIQUIPEDIA_PLAYOFFS_DATA } from "@/lib/mock-data";
 
 const ADMIN_PASSWORD = "@TIBilliardCup2026";
 const AUTH_STORAGE_KEY = "ti_billiard_admin_session_auth_v1";
+
+function mergeServerGroupsWithDirty(
+  serverDraws: Record<string, GroupStageData[]>,
+  dirtyMatches: Record<string, Record<string, GroupMatchPatch>>,
+  dirtyRackDiffs: Record<string, Record<string, GroupStandingRackDiffPatch>>
+): Record<string, GroupStageData[]> {
+  const merged: Record<string, GroupStageData[]> = { ...serverDraws };
+
+  for (const cat of Object.keys(serverDraws)) {
+    const catMatchDirty = dirtyMatches[cat];
+    const catRackDirty = dirtyRackDiffs[cat];
+    const hasMatchDirty = catMatchDirty && Object.keys(catMatchDirty).length > 0;
+    const hasRackDirty = catRackDirty && Object.keys(catRackDirty).length > 0;
+    if (!hasMatchDirty && !hasRackDirty) continue;
+
+    const clonedGroups: GroupStageData[] = JSON.parse(JSON.stringify(serverDraws[cat]));
+    const touchedIndices = new Set<number>();
+
+    if (hasMatchDirty) {
+      for (const patch of Object.values(catMatchDirty)) {
+        const gIdx = clonedGroups.findIndex((g) => g.groupId === patch.groupId);
+        if (gIdx === -1) continue;
+        const mIdx = clonedGroups[gIdx].matches.findIndex((m) => m.id === patch.matchId);
+        if (mIdx === -1) continue;
+        const existing = clonedGroups[gIdx].matches[mIdx];
+        const nextStatus = patch.status ?? existing.status;
+        clonedGroups[gIdx].matches[mIdx] = {
+          ...existing,
+          ...(patch.score1 !== undefined ? { score1: patch.score1 } : {}),
+          ...(patch.score2 !== undefined ? { score2: patch.score2 } : {}),
+          ...(patch.ballDiff !== undefined ? { ballDiff: patch.ballDiff } : {}),
+          ...(patch.table !== undefined ? { table: patch.table } : {}),
+          status: nextStatus,
+          completedDate: nextStatus === "completed" ? patch.completedDate || existing.completedDate : undefined,
+          completedAt: nextStatus === "completed" ? patch.completedAt || existing.completedAt : undefined,
+          updated_at: patch.updated_at || existing.updated_at,
+        };
+        touchedIndices.add(gIdx);
+      }
+    }
+
+    for (const gIdx of touchedIndices) {
+      clonedGroups[gIdx] = recalculateGroupStandings(clonedGroups[gIdx]);
+    }
+
+    if (hasRackDirty) {
+      const rackIndices = new Set<number>();
+      for (const ov of Object.values(catRackDirty)) {
+        const gIdx = clonedGroups.findIndex((g) => g.groupId === ov.groupId);
+        if (gIdx === -1) continue;
+        clonedGroups[gIdx] = {
+          ...clonedGroups[gIdx],
+          standings: clonedGroups[gIdx].standings.map((st) =>
+            st.teamId === ov.teamId ? { ...st, rackDiff: ov.rackDiff } : st
+          ),
+        };
+        rackIndices.add(gIdx);
+      }
+      for (const gIdx of rackIndices) {
+        const sorted = [...clonedGroups[gIdx].standings].sort((a, b) => {
+          if (a.teamName.includes("TBD")) return 1;
+          if (b.teamName.includes("TBD")) return -1;
+          if (b.points !== a.points) return b.points - a.points;
+          if (b.rackDiff !== a.rackDiff) return b.rackDiff - a.rackDiff;
+          return b.racksWon - a.racksWon;
+        });
+        clonedGroups[gIdx] = {
+          ...clonedGroups[gIdx],
+          standings: sorted.map((st, idx) => ({
+            ...st,
+            pos: idx + 1,
+            status:
+              !st.teamName.includes("TBD") && st.matchesPlayed > 0
+                ? idx + 1 <= 2
+                  ? ("qualified" as const)
+                  : ("eliminated" as const)
+                : null,
+          })),
+        };
+      }
+    }
+
+    merged[cat] = clonedGroups;
+  }
+
+  return merged;
+}
+
+function mergeServerPlayoffsWithDirty(
+  serverPlayoffs: Record<string, SingleEliminationBracket>,
+  dirtyPlayoffs: Record<string, Record<string, PlayoffNodePatch>>
+): Record<string, SingleEliminationBracket> {
+  const merged: Record<string, SingleEliminationBracket> = { ...serverPlayoffs };
+
+  for (const cat of Object.keys(dirtyPlayoffs)) {
+    const catDirty = dirtyPlayoffs[cat];
+    if (!catDirty || Object.keys(catDirty).length === 0) continue;
+    const base = merged[cat];
+    if (!base) continue;
+
+    const cloned: SingleEliminationBracket = JSON.parse(JSON.stringify(base));
+    for (const p of Object.values(catDirty)) {
+      applyPlayoffNodePatch(cloned, p);
+    }
+    merged[cat] = cloned;
+  }
+
+  return merged;
+}
 
 export const LiveReportDashboard: React.FC = () => {
   // Authentication State
@@ -80,7 +210,31 @@ export const LiveReportDashboard: React.FC = () => {
   } | null>(null);
   const [hasUnsavedGroup, setHasUnsavedGroup] = useState<boolean>(false);
   const [hasUnsavedPlayoff, setHasUnsavedPlayoff] = useState<boolean>(false);
+  const [realtimeConnected, setRealtimeConnected] = useState<boolean>(false);
+  const [lastRealtimeSync, setLastRealtimeSync] = useState<string>("");
   const toastTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Per-match/per-node dirty tracking so concurrent edits from other devices never get overwritten
+  const dirtyGroupPatchesRef = useRef<Record<string, Record<string, GroupMatchPatch>>>({});
+  const dirtyRackDiffRef = useRef<Record<string, Record<string, GroupStandingRackDiffPatch>>>({});
+  const dirtyPlayoffPatchesRef = useRef<Record<string, Record<string, PlayoffNodePatch>>>({});
+  const isLocalSavingRef = useRef<boolean>(false);
+
+  const hasAnyDirtyGroup = () => {
+    const hasMatch = Object.values(dirtyGroupPatchesRef.current).some(
+      (catMap) => Object.keys(catMap).length > 0
+    );
+    const hasRack = Object.values(dirtyRackDiffRef.current).some(
+      (catMap) => Object.keys(catMap).length > 0
+    );
+    return hasMatch || hasRack;
+  };
+
+  const hasAnyDirtyPlayoff = () => {
+    return Object.values(dirtyPlayoffPatchesRef.current).some(
+      (catMap) => Object.keys(catMap).length > 0
+    );
+  };
 
   const showToast = (type: "success" | "error", title: string, message: string) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -221,6 +375,7 @@ export const LiveReportDashboard: React.FC = () => {
   ) => {
     if (!currentGroup) return;
 
+    let patchedMatch: GroupMatchItem | null = null;
     const updatedMatches = currentGroup.matches.map((m) => {
       if (m.id === matchId) {
         const val =
@@ -249,10 +404,30 @@ export const LiveReportDashboard: React.FC = () => {
           updated.completedDate = undefined;
           updated.completedAt = undefined;
         }
+        patchedMatch = updated;
         return updated;
       }
       return m;
     });
+
+    if (patchedMatch) {
+      const pm = patchedMatch as GroupMatchItem;
+      if (!dirtyGroupPatchesRef.current[selectedCategory]) {
+        dirtyGroupPatchesRef.current[selectedCategory] = {};
+      }
+      dirtyGroupPatchesRef.current[selectedCategory][`${currentGroup.groupId}::${matchId}`] = {
+        groupId: currentGroup.groupId,
+        matchId: pm.id,
+        score1: pm.score1,
+        score2: pm.score2,
+        ballDiff: pm.ballDiff,
+        status: pm.status,
+        table: pm.table,
+        completedDate: pm.completedDate,
+        completedAt: pm.completedAt,
+        updated_at: pm.updated_at,
+      };
+    }
 
     const updatedGroupData: GroupStageData = {
       ...currentGroup,
@@ -275,6 +450,16 @@ export const LiveReportDashboard: React.FC = () => {
 
   const handleUpdateStandingRackDiff = (teamId: string, diff: number) => {
     if (!currentGroup) return;
+
+    if (!dirtyRackDiffRef.current[selectedCategory]) {
+      dirtyRackDiffRef.current[selectedCategory] = {};
+    }
+    dirtyRackDiffRef.current[selectedCategory][`${currentGroup.groupId}::${teamId}`] = {
+      groupId: currentGroup.groupId,
+      teamId,
+      rackDiff: diff,
+    };
+
     const updatedStandings = currentGroup.standings.map((st) => {
       if (st.teamId === teamId) {
         return { ...st, rackDiff: diff };
@@ -316,32 +501,53 @@ export const LiveReportDashboard: React.FC = () => {
 
   const handleSaveCurrentGroup = async () => {
     if (currentCategoryGroups.length === 0) return;
+
+    const matchPatches = Object.values(dirtyGroupPatchesRef.current[selectedCategory] || {});
+    const rackDiffs = Object.values(dirtyRackDiffRef.current[selectedCategory] || {});
+
+    if (matchPatches.length === 0 && rackDiffs.length === 0) {
+      await handleRefreshTournamentData();
+      setHasUnsavedGroup(hasAnyDirtyGroup());
+      showToast(
+        "success",
+        "Sudah Tersinkron",
+        "Tidak ada perubahan lokal; data terbaru dari server telah dimuat."
+      );
+      return;
+    }
+
     setIsSavingGroup(true);
     setGroupSuccessMsg("");
     setGroupErrorMsg("");
+    isLocalSavingRef.current = true;
 
     try {
-      // Compute synced playoff bracket locally (<1ms) to avoid redundant server SELECT round-trips
-      const syncedBracket = syncPlayoffBracketWithGroups(currentPlayoffBracket, currentCategoryGroups);
-      const playoffChanged = JSON.stringify(syncedBracket) !== JSON.stringify(currentPlayoffBracket);
+      const res = await patchGroupStageMatches(selectedCategory, matchPatches, rackDiffs);
+      if (res.success && res.updatedGroups) {
+        delete dirtyGroupPatchesRef.current[selectedCategory];
+        delete dirtyRackDiffRef.current[selectedCategory];
+        setHasUnsavedGroup(hasAnyDirtyGroup());
 
-      const tasks: Promise<any>[] = [saveGroupStageDraw(selectedCategory, currentCategoryGroups)];
-      if (playoffChanged) {
-        tasks.push(savePlayoffsData(selectedCategory, syncedBracket));
-      }
+        setAllGroupsData((prev) => ({
+          ...prev,
+          [selectedCategory]: res.updatedGroups!,
+        }));
 
-      const [res] = await Promise.all(tasks);
-      if (res.success) {
-        if (playoffChanged) {
-          setAllPlayoffsData((prev) => ({
-            ...prev,
-            [selectedCategory]: syncedBracket,
-          }));
+        // Sync playoffs on server from fresh groups
+        const playoffSyncRes = await populatePlayoffsFromGroupStage(selectedCategory);
+        if (playoffSyncRes.success && playoffSyncRes.bracket) {
+          setAllPlayoffsData((prev) =>
+            mergeServerPlayoffsWithDirty(
+              { ...prev, [selectedCategory]: playoffSyncRes.bracket! },
+              dirtyPlayoffPatchesRef.current
+            )
+          );
         }
-        setHasUnsavedGroup(false);
-        const msg = playoffChanged
-          ? `Skor & klasemen ${currentGroup?.groupName || selectedCategory} berhasil disimpan! Bagan Playoff otomatis ikut diperbarui.`
-          : `Skor & klasemen ${currentGroup?.groupName || selectedCategory} berhasil disimpan live ke website!`;
+
+        const msg =
+          playoffSyncRes.success && playoffSyncRes.bracket
+            ? `Skor & klasemen ${currentGroup?.groupName || selectedCategory} berhasil digabung & disimpan! Bagan Playoff otomatis ikut disinkronkan.`
+            : `Skor & klasemen ${currentGroup?.groupName || selectedCategory} berhasil disimpan live ke website!`;
         setGroupSuccessMsg(msg);
         showToast("success", "Data Berhasil Disimpan!", msg);
         setTimeout(() => setGroupSuccessMsg(""), 4500);
@@ -356,6 +562,9 @@ export const LiveReportDashboard: React.FC = () => {
       showToast("error", "Gagal Menyimpan Data", errText);
     } finally {
       setIsSavingGroup(false);
+      setTimeout(() => {
+        isLocalSavingRef.current = false;
+      }, 400);
     }
   };
 
@@ -368,48 +577,45 @@ export const LiveReportDashboard: React.FC = () => {
     if (!confirmReset) return;
 
     setIsSavingGroup(true);
+    isLocalSavingRef.current = true;
     try {
-      const resetMatches = currentGroup.matches.map((m) => ({
-        ...m,
-        score1: 0,
-        score2: 0,
-        ballDiff: 0,
-        status: "upcoming" as const,
-        winner: undefined,
-      }));
-
-      const newGroupObj: GroupStageData = {
-        ...currentGroup,
-        matches: resetMatches,
-      };
-
-      const recalcGroup = recalculateGroupStandings(newGroupObj);
-
-      const newCategoryGroups = currentCategoryGroups.map((g) =>
-        g.groupId === currentGroup.groupId ? recalcGroup : g
-      );
-
-      setAllGroupsData((prev) => ({
-        ...prev,
-        [selectedCategory]: newCategoryGroups,
-      }));
-
-      const res = await saveGroupStageDraw(selectedCategory, newCategoryGroups);
-      if (res.success) {
-        setHasUnsavedGroup(false);
+      const res = await resetSingleGroupScores(selectedCategory, currentGroup.groupId);
+      if (res.success && res.updatedGroups) {
+        if (dirtyGroupPatchesRef.current[selectedCategory]) {
+          for (const key of Object.keys(dirtyGroupPatchesRef.current[selectedCategory])) {
+            if (key.startsWith(`${currentGroup.groupId}::`)) {
+              delete dirtyGroupPatchesRef.current[selectedCategory][key];
+            }
+          }
+        }
+        if (dirtyRackDiffRef.current[selectedCategory]) {
+          for (const key of Object.keys(dirtyRackDiffRef.current[selectedCategory])) {
+            if (key.startsWith(`${currentGroup.groupId}::`)) {
+              delete dirtyRackDiffRef.current[selectedCategory][key];
+            }
+          }
+        }
+        setHasUnsavedGroup(hasAnyDirtyGroup());
+        setAllGroupsData((prev) => ({
+          ...prev,
+          [selectedCategory]: res.updatedGroups!,
+        }));
         const msg = `Semua skor & klasemen ${currentGroup.groupName} berhasil di-reset ke 0 - 0!`;
         setGroupSuccessMsg(msg);
         showToast("success", "Reset Grup Berhasil", msg);
         setTimeout(() => setGroupSuccessMsg(""), 4000);
       } else {
-        setGroupErrorMsg("Gagal menyimpan reset ke server.");
-        showToast("error", "Gagal Reset Grup", "Gagal menyimpan reset ke server.");
+        setGroupErrorMsg(res.message || "Gagal menyimpan reset ke server.");
+        showToast("error", "Gagal Reset Grup", res.message || "Gagal menyimpan reset ke server.");
       }
     } catch (e: any) {
       setGroupErrorMsg(e?.message || "Terjadi kesalahan saat mereset.");
       showToast("error", "Gagal Reset Grup", e?.message || "Terjadi kesalahan saat mereset.");
     } finally {
       setIsSavingGroup(false);
+      setTimeout(() => {
+        isLocalSavingRef.current = false;
+      }, 400);
     }
   };
 
@@ -423,9 +629,12 @@ export const LiveReportDashboard: React.FC = () => {
     setIsSavingGroup(true);
     setGroupSuccessMsg("");
     setGroupErrorMsg("");
+    isLocalSavingRef.current = true;
     try {
       const res = await regenerateAllPredictedSchedules();
       if (res.success && res.draws) {
+        dirtyGroupPatchesRef.current = {};
+        dirtyRackDiffRef.current = {};
         setAllGroupsData(res.draws);
         setHasUnsavedGroup(false);
         setGroupSuccessMsg(res.message);
@@ -440,6 +649,9 @@ export const LiveReportDashboard: React.FC = () => {
       showToast("error", "Gagal Membuat Jadwal", e?.message || "Gagal membuat ulang prediksi jadwal.");
     } finally {
       setIsSavingGroup(false);
+      setTimeout(() => {
+        isLocalSavingRef.current = false;
+      }, 400);
     }
   };
 
@@ -499,88 +711,31 @@ export const LiveReportDashboard: React.FC = () => {
     isTwoGroup || !currentPlayoffBracket.quarterfinals || currentPlayoffBracket.quarterfinals.length === 0;
 
   const handleUpdatePlayoffMatch = (
-    roundKey: "quarterfinals" | "semifinals" | "grandFinal" | "bronzeMatch",
+    roundKey: PlayoffRoundKey,
     matchIndex: number,
     field: string,
-    value: any
+    value: string
   ) => {
+    const fields: PlayoffNodeFields = {};
+    if (field === "team1_score") fields.team1Score = Math.max(0, parseInt(value, 10) || 0);
+    else if (field === "team2_score") fields.team2Score = Math.max(0, parseInt(value, 10) || 0);
+    else if (field === "status") fields.status = value as BracketMatchNode["status"];
+    else if (field === "team1_name") fields.team1Name = value;
+    else if (field === "team2_name") fields.team2Name = value;
+    else if (field === "winner") fields.winnerName = value;
+    else return;
+
+    // Track only the touched fields per node; the server re-applies them (incl. auto-advance)
+    // on top of the latest DB bracket, so other admins' edits are never overwritten.
+    const idx = roundKey === "grandFinal" || roundKey === "bronzeMatch" ? 0 : matchIndex;
+    const catDirty = (dirtyPlayoffPatchesRef.current[selectedCategory] ||= {});
+    const key = `${roundKey}::${idx}`;
+    const merged: PlayoffNodeFields = { ...catDirty[key]?.fields, ...fields };
+    if (fields.winnerName) delete merged.status; // picking a winner after a status change → completed
+    catDirty[key] = { roundKey, matchIndex: idx, fields: merged };
+
     const updatedBracket: SingleEliminationBracket = JSON.parse(JSON.stringify(currentPlayoffBracket));
-
-    const nowIso = new Date().toISOString();
-    if (roundKey === "grandFinal" || roundKey === "bronzeMatch") {
-      const match = updatedBracket[roundKey];
-      if (!match) return;
-      match.updated_at = nowIso;
-      if (field === "team1_score") match.team1.score = Math.max(0, parseInt(value, 10) || 0);
-      if (field === "team2_score") match.team2.score = Math.max(0, parseInt(value, 10) || 0);
-      if (field === "status") match.status = value;
-      if (field === "team1_name") match.team1.name = value;
-      if (field === "team2_name") match.team2.name = value;
-      if (field === "winner") {
-        match.team1.isWinner = value === match.team1.name;
-        match.team2.isWinner = value === match.team2.name;
-        if (value) {
-          match.status = "completed";
-        }
-      }
-      if (match.status === "completed") {
-        match.completedDate = match.completedDate || getTodayWIBDateISO();
-        match.completedAt = match.completedAt || nowIso;
-      } else {
-        match.completedDate = undefined;
-        match.completedAt = undefined;
-      }
-    } else {
-      const match = updatedBracket[roundKey][matchIndex];
-      if (!match) return;
-      match.updated_at = nowIso;
-      if (field === "team1_score") match.team1.score = Math.max(0, parseInt(value, 10) || 0);
-      if (field === "team2_score") match.team2.score = Math.max(0, parseInt(value, 10) || 0);
-      if (field === "status") match.status = value;
-      if (field === "team1_name") match.team1.name = value;
-      if (field === "team2_name") match.team2.name = value;
-      if (field === "winner") {
-        match.team1.isWinner = value === match.team1.name;
-        match.team2.isWinner = value === match.team2.name;
-        if (value) {
-          match.status = "completed";
-        }
-
-        // Auto-advance winners if QF
-        if (roundKey === "quarterfinals") {
-          const winnerTeam = value === match.team1.name ? match.team1 : match.team2;
-          // QF0 & QF1 -> SF0
-          if (matchIndex === 0 && updatedBracket.semifinals[0]) {
-            updatedBracket.semifinals[0].team1 = { ...winnerTeam, score: 0, isWinner: false };
-          }
-          if (matchIndex === 1 && updatedBracket.semifinals[0]) {
-            updatedBracket.semifinals[0].team2 = { ...winnerTeam, score: 0, isWinner: false };
-          }
-          // QF2 & QF3 -> SF1
-          if (matchIndex === 2 && updatedBracket.semifinals[1]) {
-            updatedBracket.semifinals[1].team1 = { ...winnerTeam, score: 0, isWinner: false };
-          }
-          if (matchIndex === 3 && updatedBracket.semifinals[1]) {
-            updatedBracket.semifinals[1].team2 = { ...winnerTeam, score: 0, isWinner: false };
-          }
-        }
-
-        // Auto-advance SF winners to Grand Final & losers to Bronze
-        if (roundKey === "semifinals") {
-          const winnerTeam = value === match.team1.name ? match.team1 : match.team2;
-          const loserTeam = value === match.team1.name ? match.team2 : match.team1;
-
-          if (matchIndex === 0) {
-            if (updatedBracket.grandFinal) updatedBracket.grandFinal.team1 = { ...winnerTeam, score: 0, isWinner: false };
-            if (updatedBracket.bronzeMatch) updatedBracket.bronzeMatch.team1 = { ...loserTeam, score: 0, isWinner: false };
-          }
-          if (matchIndex === 1) {
-            if (updatedBracket.grandFinal) updatedBracket.grandFinal.team2 = { ...winnerTeam, score: 0, isWinner: false };
-            if (updatedBracket.bronzeMatch) updatedBracket.bronzeMatch.team2 = { ...loserTeam, score: 0, isWinner: false };
-          }
-        }
-      }
-    }
+    applyPlayoffNodePatch(updatedBracket, { roundKey, matchIndex: idx, fields });
 
     setAllPlayoffsData((prev) => ({
       ...prev,
@@ -593,17 +748,38 @@ export const LiveReportDashboard: React.FC = () => {
     setIsSavingPlayoff(true);
     setPlayoffSuccessMsg("");
     setPlayoffErrorMsg("");
+    isLocalSavingRef.current = true;
+
+    const patches = Object.values(dirtyPlayoffPatchesRef.current[selectedCategory] || {});
 
     try {
-      const res = await savePlayoffsData(selectedCategory, currentPlayoffBracket);
-      if (res.success) {
-        setHasUnsavedPlayoff(false);
-        setPlayoffSuccessMsg(res.message);
-        showToast("success", "Bagan Playoffs Tersimpan!", res.message);
-        setTimeout(() => setPlayoffSuccessMsg(""), 4500);
+      if (patches.length > 0) {
+        const res = await patchPlayoffMatches(selectedCategory, patches);
+        if (res.success && res.updatedBracket) {
+          delete dirtyPlayoffPatchesRef.current[selectedCategory];
+          setHasUnsavedPlayoff(hasAnyDirtyPlayoff());
+          setAllPlayoffsData((prev) => ({
+            ...prev,
+            [selectedCategory]: res.updatedBracket!,
+          }));
+          setPlayoffSuccessMsg(res.message);
+          showToast("success", "Bagan Playoffs Tersimpan!", res.message);
+          setTimeout(() => setPlayoffSuccessMsg(""), 4500);
+        } else {
+          setPlayoffErrorMsg(res.message);
+          showToast("error", "Gagal Menyimpan Playoffs", res.message);
+        }
       } else {
-        setPlayoffErrorMsg(res.message);
-        showToast("error", "Gagal Menyimpan Playoffs", res.message);
+        const res = await savePlayoffsData(selectedCategory, currentPlayoffBracket);
+        if (res.success) {
+          setHasUnsavedPlayoff(hasAnyDirtyPlayoff());
+          setPlayoffSuccessMsg(res.message);
+          showToast("success", "Bagan Playoffs Tersimpan!", res.message);
+          setTimeout(() => setPlayoffSuccessMsg(""), 4500);
+        } else {
+          setPlayoffErrorMsg(res.message);
+          showToast("error", "Gagal Menyimpan Playoffs", res.message);
+        }
       }
     } catch (err: any) {
       const errText = err?.message || "Gagal menyimpan bagan playoff.";
@@ -611,6 +787,9 @@ export const LiveReportDashboard: React.FC = () => {
       showToast("error", "Gagal Menyimpan Playoffs", errText);
     } finally {
       setIsSavingPlayoff(false);
+      setTimeout(() => {
+        isLocalSavingRef.current = false;
+      }, 400);
     }
   };
 
@@ -618,15 +797,17 @@ export const LiveReportDashboard: React.FC = () => {
     setIsSavingPlayoff(true);
     setPlayoffSuccessMsg("");
     setPlayoffErrorMsg("");
+    isLocalSavingRef.current = true;
 
     try {
       const res = await populatePlayoffsFromGroupStage(selectedCategory);
       if (res.success && res.bracket) {
+        delete dirtyPlayoffPatchesRef.current[selectedCategory];
+        setHasUnsavedPlayoff(hasAnyDirtyPlayoff());
         setAllPlayoffsData((prev) => ({
           ...prev,
           [selectedCategory]: res.bracket!,
         }));
-        setHasUnsavedPlayoff(false);
         setPlayoffSuccessMsg(res.message);
         showToast("success", "Bagan Playoffs Disinkronkan!", res.message);
         setTimeout(() => setPlayoffSuccessMsg(""), 4500);
@@ -640,6 +821,9 @@ export const LiveReportDashboard: React.FC = () => {
       showToast("error", "Gagal Tarik Klasemen", errText);
     } finally {
       setIsSavingPlayoff(false);
+      setTimeout(() => {
+        isLocalSavingRef.current = false;
+      }, 400);
     }
   };
 
@@ -652,6 +836,7 @@ export const LiveReportDashboard: React.FC = () => {
     setIsSavingPlayoff(true);
     setPlayoffSuccessMsg("");
     setPlayoffErrorMsg("");
+    isLocalSavingRef.current = true;
 
     try {
       const resetSlot = (slot: any) => ({
@@ -663,6 +848,8 @@ export const LiveReportDashboard: React.FC = () => {
       const resetNode = (node: BracketMatchNode): BracketMatchNode => ({
         ...node,
         status: "upcoming",
+        completedDate: undefined,
+        completedAt: undefined,
         team1: resetSlot(node.team1),
         team2: resetSlot(node.team2),
       });
@@ -681,7 +868,8 @@ export const LiveReportDashboard: React.FC = () => {
 
       const res = await savePlayoffsData(selectedCategory, resetBracket);
       if (res.success) {
-        setHasUnsavedPlayoff(false);
+        delete dirtyPlayoffPatchesRef.current[selectedCategory];
+        setHasUnsavedPlayoff(hasAnyDirtyPlayoff());
         const msg = "Seluruh skor Playoff berhasil di-reset kembali ke 0!";
         setPlayoffSuccessMsg(msg);
         showToast("success", "Reset Playoffs Berhasil", msg);
@@ -695,142 +883,172 @@ export const LiveReportDashboard: React.FC = () => {
       showToast("error", "Gagal Reset Playoffs", e?.message || "Terjadi kesalahan saat mereset playoff.");
     } finally {
       setIsSavingPlayoff(false);
+      setTimeout(() => {
+        isLocalSavingRef.current = false;
+      }, 400);
     }
   };
 
   // ==========================================
-  // ATTENDANCE & READY-MATCH LIVE ACTIONS
+  // REALTIME SYNC + ATTENDANCE LIVE ACTIONS
   // ==========================================
-  const handleRefreshTournamentData = async () => {
+  const handleRefreshTournamentData = useCallback(async () => {
     const [groupRes, playoffRes] = await Promise.all([
       getGroupStageDraws(),
       getPlayoffsData(),
     ]);
     if (groupRes.draws) {
-      setAllGroupsData(groupRes.draws);
+      setAllGroupsData(
+        mergeServerGroupsWithDirty(
+          groupRes.draws,
+          dirtyGroupPatchesRef.current,
+          dirtyRackDiffRef.current
+        )
+      );
     }
     if (playoffRes.playoffs) {
-      setAllPlayoffsData((prev) => ({ ...prev, ...playoffRes.playoffs }));
+      setAllPlayoffsData((prev) =>
+        mergeServerPlayoffsWithDirty(
+          { ...prev, ...playoffRes.playoffs },
+          dirtyPlayoffPatchesRef.current
+        )
+      );
     }
-  };
+    setLastRealtimeSync(
+      new Date().toLocaleTimeString("id-ID", {
+        timeZone: "Asia/Jakarta",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    );
+  }, []);
+
+  // Keep Supabase Realtime active across ALL 3 tabs (Presensi, Babak Grup, Babak Gugur)
+  useEffect(() => {
+    if (!isAuthenticated || !isSupabaseConfigured() || !supabase) return;
+
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (isLocalSavingRef.current) return;
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        if (!isLocalSavingRef.current) {
+          void handleRefreshTournamentData();
+        }
+      }, 150);
+    };
+
+    const channel = supabase
+      .channel("admin-dashboard-tournament-sync")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "tournament_draws" },
+        scheduleRefresh
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "tournament_playoffs" },
+        scheduleRefresh
+      )
+      .subscribe((status) => {
+        setRealtimeConnected(status === "SUBSCRIBED");
+      });
+
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      if (supabase) {
+        supabase.removeChannel(channel);
+      }
+    };
+  }, [isAuthenticated, handleRefreshTournamentData]);
 
   const handleUpdateLiveMatchFromAttendance = async (
     match: EvaluableMatch,
     score1: number,
     score2: number,
     status: "upcoming" | "live" | "completed",
-    tableNumber?: number
+    tableNumber?: number,
+    ballDiff?: number
   ) => {
-    if (match.stage === "group") {
-      const catGroups = allGroupsData[match.category] || [];
-      const gIdx = catGroups.findIndex((g) => g.groupId === match.groupId);
-      if (gIdx === -1) {
-        showToast("error", "Grup Tidak Ditemukan", "Gagal memperbarui pertandingan grup.");
+    isLocalSavingRef.current = true;
+    try {
+      if (match.stage === "group") {
+        const res = await updateGroupMatchScore(
+          match.category,
+          match.groupId,
+          match.matchId,
+          score1,
+          score2,
+          status,
+          tableNumber,
+          ballDiff
+        );
+        if (res.success && res.updatedGroups) {
+          setAllGroupsData((prev) =>
+            mergeServerGroupsWithDirty(
+              { ...prev, [match.category]: res.updatedGroups! },
+              dirtyGroupPatchesRef.current,
+              dirtyRackDiffRef.current
+            )
+          );
+          if (status === "live") {
+            showToast(
+              "success",
+              `Partai Dimulai di Meja ${tableNumber || match.table || 1}!`,
+              `${match.team1Name} vs ${match.team2Name} sekarang berstatus LIVE.`
+            );
+          } else if (status === "completed" && score1 === 0 && score2 === 0) {
+            showToast(
+              "success",
+              "Partai Selesai — Skor Menyusul",
+              `${match.team1Name} vs ${match.team2Name}: meja dikosongkan. Isi skornya nanti di daftar "Skor Belum Diinput".`
+            );
+          } else if (status === "completed") {
+            showToast(
+              "success",
+              "Partai Selesai & Klasemen Diperbarui!",
+              `${match.team1Name} (${score1}) - (${score2}) ${match.team2Name} tersimpan.`
+            );
+          } else {
+            showToast("success", "Status Diperbarui", "Partai dikembalikan ke status upcoming.");
+          }
+        } else {
+          showToast("error", "Gagal Menyimpan", res.message);
+        }
         return;
       }
 
-      const targetGroup = catGroups[gIdx];
-      const todayWIB = getTodayWIBDateISO();
-      const nowIso = new Date().toISOString();
-      const updatedMatches = targetGroup.matches.map((m) =>
-        m.id === match.matchId
-          ? {
-              ...m,
-              score1,
-              score2,
-              status,
-              table: tableNumber || m.table,
-              completedDate: status === "completed" ? m.completedDate || todayWIB : undefined,
-              completedAt: status === "completed" ? m.completedAt || nowIso : undefined,
-              updated_at: nowIso,
-            }
-          : m
-      );
-
-      const recalculated = recalculateGroupStandings({
-        ...targetGroup,
-        matches: updatedMatches,
+      // Playoff match update (read-modify-write on server)
+      const roundKey = match.groupId as PlayoffRoundKey;
+      const res = await updatePlayoffMatchNode(match.category, roundKey, match.groupIndex, {
+        score1,
+        score2,
+        status,
+        tableNumber,
       });
-
-      const nextCatGroups = [...catGroups];
-      nextCatGroups[gIdx] = recalculated;
-
-      setAllGroupsData((prev) => ({
-        ...prev,
-        [match.category]: nextCatGroups,
-      }));
-
-      const res = await saveGroupStageDraw(match.category, nextCatGroups);
-      if (res.success) {
-        if (status === "live") {
-          showToast(
-            "success",
-            `Partai Dimulai di Meja ${tableNumber || match.table || 1}!`,
-            `${match.team1Name} vs ${match.team2Name} sekarang berstatus LIVE.`
-          );
-        } else if (status === "completed") {
-          showToast(
-            "success",
-            "Partai Selesai & Klasemen Diperbarui!",
-            `${match.team1Name} (${score1}) - (${score2}) ${match.team2Name} tersimpan.`
-          );
-        } else {
-          showToast("success", "Status Diperbarui", "Partai dikembalikan ke status upcoming.");
-        }
+      if (res.success && res.updatedBracket) {
+        setAllPlayoffsData((prev) =>
+          mergeServerPlayoffsWithDirty(
+            { ...prev, [match.category]: res.updatedBracket! },
+            dirtyPlayoffPatchesRef.current
+          )
+        );
+        showToast(
+          "success",
+          status === "live"
+            ? `Playoff Dimulai di Meja ${tableNumber || match.table || 1}!`
+            : status === "completed"
+              ? "Partai Playoff Selesai!"
+              : "Status Playoff Diperbarui",
+          `${match.team1Name} vs ${match.team2Name} berhasil diperbarui.`
+        );
       } else {
-        showToast("error", "Gagal Menyimpan", res.message);
+        showToast("error", "Gagal Menyimpan Playoff", res.message);
       }
-      return;
-    }
-
-    // Playoff match update
-    const currentBracket = allPlayoffsData[match.category];
-    if (!currentBracket) return;
-    const updatedBracket: SingleEliminationBracket = JSON.parse(JSON.stringify(currentBracket));
-    const roundKey = match.groupId as "quarterfinals" | "semifinals" | "bronzeMatch" | "grandFinal";
-    let node: BracketMatchNode | undefined;
-    if (roundKey === "quarterfinals") node = updatedBracket.quarterfinals[match.groupIndex];
-    else if (roundKey === "semifinals") node = updatedBracket.semifinals[match.groupIndex];
-    else if (roundKey === "bronzeMatch") node = updatedBracket.bronzeMatch;
-    else if (roundKey === "grandFinal") node = updatedBracket.grandFinal;
-
-    if (!node) return;
-    const nowIso = new Date().toISOString();
-    node.team1.score = score1;
-    node.team2.score = score2;
-    node.status = status;
-    node.updated_at = nowIso;
-    if (tableNumber) node.tableNumber = tableNumber;
-    if (status === "completed") {
-      node.completedDate = node.completedDate || getTodayWIBDateISO();
-      node.completedAt = node.completedAt || nowIso;
-      if (score1 !== score2) {
-        node.team1.isWinner = score1 > score2;
-        node.team2.isWinner = score2 > score1;
-      }
-    } else {
-      node.completedDate = undefined;
-      node.completedAt = undefined;
-      node.team1.isWinner = false;
-      node.team2.isWinner = false;
-    }
-
-    setAllPlayoffsData((prev) => ({
-      ...prev,
-      [match.category]: updatedBracket,
-    }));
-
-    const res = await savePlayoffsData(match.category, updatedBracket);
-    if (res.success) {
-      showToast(
-        "success",
-        status === "live"
-          ? `Playoff Dimulai di Meja ${tableNumber || node.tableNumber || 1}!`
-          : "Skor Playoff Tersimpan!",
-        `${match.team1Name} vs ${match.team2Name} berhasil diperbarui.`
-      );
-    } else {
-      showToast("error", "Gagal Menyimpan Playoff", res.message);
+    } finally {
+      setTimeout(() => {
+        isLocalSavingRef.current = false;
+      }, 400);
     }
   };
 
@@ -840,7 +1058,8 @@ export const LiveReportDashboard: React.FC = () => {
       match.score1,
       match.score2,
       "live",
-      tableNumber
+      tableNumber,
+      match.ballDiff
     );
   };
 
@@ -997,8 +1216,15 @@ export const LiveReportDashboard: React.FC = () => {
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 uppercase tracking-tight">
               Dashboard Live Report &amp; Skor
             </h1>
-            <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-              Live Supabase Sync
+            <span
+              className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full border ${
+                realtimeConnected
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : "bg-amber-50 text-amber-700 border-amber-200"
+              }`}
+            >
+              {realtimeConnected ? "Realtime Aktif" : "Sinkronisasi..."}
+              {lastRealtimeSync ? ` • ${lastRealtimeSync} WIB` : ""}
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
