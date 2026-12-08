@@ -34,6 +34,7 @@ import {
   evaluateTournamentAttendance,
   getTodayWIBDateISO,
 } from "@/lib/attendance-engine";
+import { PlayoffBracketPanel } from "./PlayoffBracketPanel";
 
 interface StandingSlide {
   category: CategoryKey;
@@ -45,7 +46,10 @@ interface StandingSlide {
 const POLL_INTERVAL_MS = 10_000;
 const ROTATE_INTERVAL_MS = 25_000;
 
-export const LiveBoardView: React.FC = () => {
+export type LiveBoardMode = "group" | "playoff";
+
+export const LiveBoardView: React.FC<{ mode?: LiveBoardMode }> = ({ mode = "group" }) => {
+  const isPlayoffMode = mode === "playoff";
   const [todayISO, setTodayISO] = useState<string>("");
   const [allGroupsData, setAllGroupsData] = useState<Record<string, GroupStageData[]>>({});
   const [allPlayoffsData, setAllPlayoffsData] = useState<Record<string, SingleEliminationBracket>>(
@@ -279,6 +283,8 @@ export const LiveBoardView: React.FC = () => {
   };
 
   const visibleCallQueue = callQueue.slice(0, 10);
+  // Playoff board: give the bracket the full width while nobody is waiting to be called.
+  const showCallQueue = !isPlayoffMode || visibleCallQueue.length > 0;
 
   return (
     <div className="fixed inset-0 z-[60] bg-[#faf8f5] text-[#141414] flex flex-col overflow-y-auto xl:overflow-hidden selection:bg-[#d91b24] selection:text-white">
@@ -385,7 +391,7 @@ export const LiveBoardView: React.FC = () => {
             <span className="hidden lg:inline-flex items-center gap-1.5 pl-2">
               <span className="text-[#d91b24] font-black text-xs tracking-tighter">{"//"}</span>
               <span className="px-2.5 py-0.5 rounded bg-[#facc15] text-[#141414] text-[11px] font-black uppercase tracking-wider">
-                Antar Bidang
+                {isPlayoffMode ? "Babak Gugur" : "Antar Bidang"}
               </span>
               <span className="text-[#d91b24] font-black text-xs tracking-tighter">{"//"}</span>
             </span>
@@ -417,6 +423,26 @@ export const LiveBoardView: React.FC = () => {
           </div>
 
           <div className="h-4 w-px bg-stone-200 hidden lg:block" />
+
+          {/* Board mode switch: group standings vs playoff bracket */}
+          <div className="flex items-center p-0.5 rounded-full bg-stone-100 border border-stone-200 text-xs font-semibold">
+            <Link
+              href="/live-board"
+              className={`h-7 px-3 rounded-full inline-flex items-center transition-colors ${
+                !isPlayoffMode ? "bg-white text-stone-900 shadow-2xs" : "text-stone-500 hover:text-stone-900"
+              }`}
+            >
+              Grup
+            </Link>
+            <Link
+              href="/live-board/playoffs"
+              className={`h-7 px-3 rounded-full inline-flex items-center transition-colors ${
+                isPlayoffMode ? "bg-white text-stone-900 shadow-2xs" : "text-stone-500 hover:text-stone-900"
+              }`}
+            >
+              Playoff
+            </Link>
+          </div>
 
           <button
             type="button"
@@ -489,7 +515,7 @@ export const LiveBoardView: React.FC = () => {
       )}
 
       {/* Main Content */}
-      <main className="relative z-10 flex-1 min-h-0 p-5 sm:p-6 lg:p-7 flex flex-col gap-5 lg:gap-6 max-w-[1920px] w-full mx-auto">
+      <main className={`relative z-10 flex-1 min-h-0 p-5 sm:p-6 ${isPlayoffMode ? "lg:p-5 gap-4" : "lg:p-7 gap-5 lg:gap-6"} flex flex-col max-w-[1920px] w-full mx-auto`}>
         {isLoading ? (
           <div className="flex-1 flex flex-col gap-6 animate-pulse">
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
@@ -543,7 +569,7 @@ export const LiveBoardView: React.FC = () => {
                     return (
                       <div
                         key={tbl.tableNumber}
-                        className={`rounded-2xl overflow-hidden flex flex-col justify-between min-h-[146px] transition-all ${active
+                        className={`rounded-2xl overflow-hidden flex flex-col justify-between ${isPlayoffMode ? "min-h-[120px]" : "min-h-[146px]"} transition-all ${active
                           ? "bg-gradient-to-b from-[#fff5f5] via-white to-white border-2 border-[#d91b24]/45 shadow-[0_4px_16px_rgba(217,27,36,0.09)]"
                           : "bg-white/90 border border-emerald-500/40 shadow-[0_2px_8px_rgba(16,185,129,0.05)]"
                           }`}
@@ -578,7 +604,7 @@ export const LiveBoardView: React.FC = () => {
                               <p className="text-[11px] text-amber-700 font-semibold truncate">
                                 {CATEGORY_META[active.category].shortLabel} · {active.groupName}
                               </p>
-                              {formatScheduleRef(active) && (
+                              {!isPlayoffMode && formatScheduleRef(active) && (
                                 <p className="text-[10px] text-stone-600 font-semibold truncate">
                                   📄 Kertas: {formatScheduleRef(active)}
                                 </p>
@@ -627,7 +653,8 @@ export const LiveBoardView: React.FC = () => {
             {/* SECTION 2: SPLIT QUEUE CARDS (4 cols) + WIDE STANDINGS (8 cols) */}
               <section className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-12 gap-4 lg:gap-5">
                 {/* LEFT (4 cols): ONE CALL QUEUE = Waiting List order, status per row */}
-                <div className="xl:col-span-4 flex flex-col min-h-0">
+                {showCallQueue && (
+                <div className={`${isPlayoffMode ? "xl:col-span-3" : "xl:col-span-4"} flex flex-col min-h-0`}>
                   <div className="flex-1 bg-white rounded-2xl border border-stone-200/90 shadow-[0_4px_20px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col min-h-0">
                     <div className="px-4 py-2.5 bg-gradient-to-r from-[#d91b24] to-[#b91c1c] text-white flex items-center justify-between gap-2 shrink-0">
                       <h2 className="text-xs sm:text-sm font-bold tracking-tight flex items-center gap-1.5">
@@ -719,7 +746,15 @@ export const LiveBoardView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* RIGHT (8 cols): WIDE KLASEMEN GRUP (AUTO-ROTATE 25s) */}
+                )}
+
+                {/* RIGHT (9 cols, playoff): BAGAN GUGUR (AUTO-ROTATE PER KATEGORI) */}
+                {isPlayoffMode ? (
+                  <div className={`${showCallQueue ? "xl:col-span-9" : "xl:col-span-12"} flex flex-col min-h-0`}>
+                    <PlayoffBracketPanel playoffs={allPlayoffsData} lastUpdatedLabel={lastUpdatedLabel} />
+                  </div>
+                ) : (
+                /* RIGHT (8 cols): WIDE KLASEMEN GRUP (AUTO-ROTATE 25s) */
                 <div className="xl:col-span-8 bg-white rounded-2xl border border-stone-200/90 shadow-[0_4px_20px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col min-h-0">
                   <div className="px-5 sm:px-6 py-3.5 bg-[#141414] text-white border-b-2 border-[#facc15] flex items-center justify-between gap-3 shrink-0">
                     <div className="min-w-0">
@@ -881,6 +916,7 @@ export const LiveBoardView: React.FC = () => {
                     )}
                   </div>
                 </div>
+                )}
               </section>
             </>
         )}
