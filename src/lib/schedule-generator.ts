@@ -415,11 +415,9 @@ export function applyPlayoffSchedulePredictions(
 
   // =========================================================================
   // HARI 5 — SELASA, 8 DES 2026 (18.00 – 20.00 WIB):
-  //   - 18.00 – 18.15 WIB: Penyelesaian sisa 3 match Babak Grup
-  //   - 18.15 – 18.30 WIB: Quarterfinal Ganda (Meja 1–4, 15 mnt, Race to 2)
-  //   - 18.30 – 18.45 WIB: Quarterfinal Single Putra (Meja 1–4, 15 mnt, Race to 2)
-  //   - 18.15 – 18.45 WIB & 18.45 – 19.15 WIB: Semifinal Single Putri 1 & 2 (Meja 5, 30 mnt, Race to 2)
-  //   - 19.00 – 19.30 WIB: Semifinal Ganda 1 & 2 (Meja 1–2) & Single Putra 1 & 2 (Meja 3–4) (30 mnt, Race to 2)
+  //   - 18.00 – 18.30 WIB: Quarterfinal Ganda 1–4 (Meja 1–4, 30 mnt, Race to 2) + Semifinal Single Putri 1 (Meja 5, 30 mnt, Race to 2)
+  //   - 18.30 – 19.00 WIB: Quarterfinal Single Putra 1–4 (Meja 1–4, 30 mnt, Race to 2) + Semifinal Single Putri 2 (Meja 5, 30 mnt, Race to 2)
+  //   - 19.00 – 19.30 WIB: Semifinal Ganda 1–2 (Meja 1–2) & Semifinal Single Putra 1–2 (Meja 3–4) (30 mnt, Race to 2)
   // =========================================================================
   const TUE_DATE = "2026-12-08";
   const TUE_DAY = "Hari 5 (QF & SF) • Selasa, 8 Des 2026";
@@ -427,13 +425,13 @@ export function applyPlayoffSchedulePredictions(
 
   if (cloned["ganda-putra"]?.quarterfinals) {
     cloned["ganda-putra"].quarterfinals.forEach((qf, idx) => {
-      setSlot(qf, idx + 1, TUE_DATE, TUE_DAY, TUE_SHORT, "18.15 – 18.30 WIB", "18:15");
+      setSlot(qf, idx + 1, TUE_DATE, TUE_DAY, TUE_SHORT, "18.00 – 18.30 WIB", "18:00");
     });
   }
 
   if (cloned["single-putra"]?.quarterfinals) {
     cloned["single-putra"].quarterfinals.forEach((qf, idx) => {
-      setSlot(qf, idx + 1, TUE_DATE, TUE_DAY, TUE_SHORT, "18.30 – 18.45 WIB", "18:30");
+      setSlot(qf, idx + 1, TUE_DATE, TUE_DAY, TUE_SHORT, "18.30 – 19.00 WIB", "18:30");
     });
   }
 
@@ -462,8 +460,8 @@ export function applyPlayoffSchedulePredictions(
   }
 
   if (cloned["single-putri"]) {
-    setSlot(cloned["single-putri"].semifinals?.[0], 5, TUE_DATE, TUE_DAY, TUE_SHORT, "18.15 – 18.45 WIB", "18:15");
-    setSlot(cloned["single-putri"].semifinals?.[1], 5, TUE_DATE, TUE_DAY, TUE_SHORT, "18.45 – 19.15 WIB", "18:45");
+    setSlot(cloned["single-putri"].semifinals?.[0], 5, TUE_DATE, TUE_DAY, TUE_SHORT, "18.00 – 18.30 WIB", "18:00");
+    setSlot(cloned["single-putri"].semifinals?.[1], 5, TUE_DATE, TUE_DAY, TUE_SHORT, "18.30 – 19.00 WIB", "18:30");
     setSlot(cloned["single-putri"].bronzeMatch, 3, SAT_DATE, SAT_DAY, SAT_SHORT, "17.00 – 17.30 WIB", "17:00");
     setSlot(cloned["single-putri"].grandFinal, 3, SAT_DATE, SAT_DAY, SAT_SHORT, "17.30 – 18.00 WIB", "17:30");
   }
