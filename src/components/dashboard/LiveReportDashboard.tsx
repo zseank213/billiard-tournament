@@ -1304,6 +1304,15 @@ export const LiveReportDashboard: React.FC = () => {
             <Tv className="w-3.5 h-3.5 text-emerald-400" />
             <span>Layar Proyektor</span>
           </a>
+          <a
+            href="/live-board/playoffs"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3.5 py-2 bg-[#d91b24] hover:bg-[#b91c1c] text-white text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 shadow-2xs"
+          >
+            <Tv className="w-3.5 h-3.5 text-[#facc15]" />
+            <span>Proyektor Playoff</span>
+          </a>
           <button
             onClick={handleLogout}
             className="px-3.5 py-2 bg-slate-100 hover:bg-red-50 hover:text-red-700 text-slate-700 text-xs font-bold rounded-xl transition-colors border border-slate-200 flex items-center gap-1.5"
