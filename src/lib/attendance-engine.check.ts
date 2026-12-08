@@ -7,7 +7,7 @@ import type { GroupStageData } from "@/types/tournament";
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 
-function run(groups: GroupStageData[]) {
+function run(groups: GroupStageData[]): Record<number, string[]> {
   const bracket = clone(LIQUIPEDIA_PLAYOFFS_DATA["ganda-putra"]);
   // QF already has real names (like the live bracket did with A2/B1), so only the gate decides
   bracket.quarterfinals.forEach((q, i) => {
@@ -21,14 +21,17 @@ function run(groups: GroupStageData[]) {
     phoneDirectory: {},
     todayISO: "2026-12-07",
   });
-  return res.allUpcomingMatches.filter((m) => m.groupId === "quarterfinals").map((m) => m.groupIndex);
+  return Object.fromEntries(
+    res.allUpcomingMatches.filter((m) => m.groupId === "quarterfinals").map((m) => [m.groupIndex, m.pendingGroups ?? []])
+  );
 }
 
 const a = clone(LIQUIPEDIA_GROUP_A);
 const b = clone(LIQUIPEDIA_GROUP_B);
 a.matches.forEach((m) => (m.status = "completed"));
 b.matches.forEach((m, i) => (m.status = i === 0 ? "upcoming" : "completed"));
-assert.deepEqual(run([a, b]), [], "Grup B belum selesai → QF A/B tidak boleh masuk antrean");
+// QF always listed; unfinished feeder groups are flagged (no C/D groups in this fixture → flagged C & D)
+assert.deepEqual(run([a, b]), { 0: ["A", "B"], 1: ["C", "D"], 2: ["A", "B"], 3: ["C", "D"] }, "Grup A (belum ada skor) & B belum selesai → QF A/B ditandai");
 
 b.matches.forEach((m) => {
   m.status = "completed";
@@ -41,10 +44,11 @@ a.matches.forEach((m) => {
 });
 a.matches[0].score1 = 0;
 a.matches[0].score2 = 0; // finished as "skor menyusul"
-assert.deepEqual(run([a, b]), [], "Grup A masih ada skor menyusul (0-0) → QF tetap tertahan");
+assert.deepEqual(run([a, b])[0], ["A"], "Grup A masih ada skor menyusul (0-0) → QF ditandai Grup A");
 
 a.matches[0].score1 = 2;
-assert.deepEqual(run([a, b]).sort(), [0, 2], "Grup A & B selesai → QF1 & QF3 masuk, QF C/D tetap tertahan");
+const done = run([a, b]);
+assert.deepEqual([done[0], done[2], done[1]], [[], [], ["C", "D"]], "Grup A & B selesai → QF1 & QF3 tanpa tanda, QF C/D tetap ditandai");
 console.log("attendance-engine QF gate OK");
 
 // --- buildCallQueue: BERSIAP limited by empty tables, busy players → TUNGGU, no double-booking

@@ -978,6 +978,11 @@ export const GroupStageView: React.FC = () => {
                   { num: 4, label: "Meja 4", role: "Single Putra", pj: "Alif & Dwiky" },
                   { num: 5, label: "Meja 5", role: "Single Putri", pj: "Dzakiy & Raihan" },
                 ];
+                // matches moved to a table outside 1–5 (e.g. Meja 6) get their own column instead of vanishing
+                const extraTables = [
+                  ...new Set(dayBlock.sessions.flatMap((s) => s.matches.map((m) => m.table)).filter((t) => t > 5)),
+                ].sort((a, b) => a - b);
+                extraTables.forEach((n) => tableHeaders.push({ num: n, label: `Meja ${n}`, role: "Tambahan", pj: "-" }));
 
                 return (
                   <div
@@ -1035,9 +1040,10 @@ export const GroupStageView: React.FC = () => {
                         </thead>
                         <tbody className="divide-y divide-slate-200">
                           {dayBlock.sessions.map((sess) => {
-                            const matchByTable: Record<number, (typeof sess.matches)[number]> = {};
+                            // a cell can hold >1 match (rescheduled/moved matches share a table) — stack, never overwrite
+                            const matchesByTable: Record<number, (typeof sess.matches)[number][]> = {};
                             sess.matches.forEach((m) => {
-                              matchByTable[m.table] = m;
+                              (matchesByTable[m.table] ??= []).push(m);
                             });
                             const [sessTitle, sessTime] = sess.sessionLabel.split(" • ");
 
@@ -1052,9 +1058,9 @@ export const GroupStageView: React.FC = () => {
                                   </p>
                                 </td>
 
-                                {[1, 2, 3, 4, 5].map((tNum) => {
-                                  const m = matchByTable[tNum];
-                                  if (!m) {
+                                {tableHeaders.map(({ num: tNum }) => {
+                                  const cellMatches = matchesByTable[tNum] ?? [];
+                                  if (cellMatches.length === 0) {
                                     return (
                                       <td
                                         key={tNum}
@@ -1065,16 +1071,17 @@ export const GroupStageView: React.FC = () => {
                                     );
                                   }
 
-                                  const isPlayed = m.status === "completed" || m.score1 > 0 || m.score2 > 0;
-                                  const t1Win = isPlayed && m.score1 > m.score2;
-                                  const t2Win = isPlayed && m.score2 > m.score1;
-
                                   return (
                                     <td
                                       key={tNum}
-                                      className="py-2.5 px-2.5 border-r last:border-r-0 border-slate-200 align-top max-w-[205px]"
+                                      className="py-2.5 px-2.5 border-r last:border-r-0 border-slate-200 align-top max-w-[205px] space-y-3"
                                     >
-                                      <div className="space-y-1.5">
+                                      {cellMatches.map((m) => {
+                                  const isPlayed = m.status === "completed" || m.score1 > 0 || m.score2 > 0;
+                                  const t1Win = isPlayed && m.score1 > m.score2;
+                                  const t2Win = isPlayed && m.score2 > m.score1;
+                                  return (
+                                      <div key={`${m.categoryId}:${m.id}`} className="space-y-1.5">
                                         <span
                                           className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-black border ${
                                             m.categoryId === "ganda-putra"
@@ -1176,6 +1183,8 @@ export const GroupStageView: React.FC = () => {
                                           })()}
                                         </div>
                                       </div>
+                                  );
+                                      })}
                                     </td>
                                   );
                                 })}

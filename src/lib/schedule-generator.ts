@@ -496,7 +496,9 @@ export function getPrintedScheduleTables(
     groups.forEach((g, gi) =>
       g.matches.forEach((m, mi) => {
         const r = updatedDraws[cat]?.[gi]?.matches?.[mi];
-        if (r?.table && r.id === m.id && r.predictedDay === m.predictedDay && r.sessionNumber === m.sessionNumber) {
+        // compare by date, not the label: day labels get renamed (e.g. "Hari 5 (Perempat Final)") while stored matches keep the old text
+        const sameDay = r?.predictedDate && m.predictedDate ? r.predictedDate === m.predictedDate : r?.predictedDay === m.predictedDay;
+        if (r?.table && r.id === m.id && sameDay && r.sessionNumber === m.sessionNumber) {
           printed.set(`${cat}:${m.id}`, r.table);
         }
       })

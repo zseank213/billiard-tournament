@@ -577,7 +577,8 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
     [allUpcomingMatches]
   );
   const almostMatchesAll = useMemo(
-    () => allUpcomingMatches.filter((m) => m.readiness === "almost"),
+    // "almost" (one side complete) + "waiting" (neither side complete) — otherwise the latter showed in no tab
+    () => allUpcomingMatches.filter((m) => m.readiness === "almost" || m.readiness === "waiting"),
     [allUpcomingMatches]
   );
 
@@ -777,9 +778,19 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
   // so table staff find the right paper even when the match is played on another table
   const renderPaperRef = (match: EvaluableMatch, playingTable?: number) => {
     const ref = formatScheduleRef(match);
-    if (!ref) return null;
+    const pending = match.pendingGroups?.length ? (
+      <span
+        title="Ada partai grup asal yang belum selesai / skor menyusul — cek ulang bagan sebelum memanggil"
+        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black border bg-amber-100 text-amber-900 border-amber-400"
+      >
+        ⚠️ Grup {match.pendingGroups.join(" & ")} belum final
+      </span>
+    ) : null;
+    if (!ref) return pending;
     const movedTable = playingTable && match.scheduledTable && playingTable !== match.scheduledTable;
     return (
+      <>
+      {pending}
       <span
         title="Posisi partai ini di kertas jadwal panitia"
         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
@@ -788,6 +799,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
       >
         📄 Kertas: {ref}
       </span>
+      </>
     );
   };
 
@@ -1250,7 +1262,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
         >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">
-              Lawan Belum Datang
+              Belum Hadir
             </span>
             <Phone className="w-4 h-4 text-sky-600" />
           </div>
@@ -1846,7 +1858,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
                   }`}
               >
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">Lawan Belum Datang</span>
+                <span className="truncate">Belum Hadir</span>
                 <span
                   className={`px-1.5 py-0.2 rounded-full text-[10px] ${readinessTab === "almost"
                       ? "bg-white/20 text-white"
@@ -2347,7 +2359,7 @@ export const AttendanceDashboard: React.FC<AttendanceDashboardProps> = ({
                     {match.readiness === "almost" && match.missingPlayers.length > 0 && (
                       <div className="space-y-1.5 bg-sky-50/70 border border-sky-200/80 rounded-xl px-3 py-2.5">
                         <p className="text-[11px] font-black uppercase tracking-wider text-sky-800">
-                          Menunggu Lawan ({match.missingPlayers.length} orang belum hadir):
+                          Belum Hadir ({match.missingPlayers.length} orang):
                         </p>
                         <div className="space-y-1.5">
                           {match.missingPlayers.map((mp) => (

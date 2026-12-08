@@ -88,6 +88,8 @@ export interface EvaluableMatch {
   updatedAt?: string;
   /** Table column on the printed schedule (recomputed via getPrintedScheduleTables), not the table it is played on */
   scheduledTable?: number;
+  /** QF only: feeder groups not final yet (unplayed or "skor menyusul") — teams in this slot may still change */
+  pendingGroups?: string[];
   // Computed availability fields
   requiredCount: number;
   presentCount: number;
@@ -312,6 +314,8 @@ export function evaluateTournamentAttendance(params: {
   updatedAt?: string;
   /** Table column on the printed schedule (recomputed via getPrintedScheduleTables), not the table it is played on */
   scheduledTable?: number;
+  /** QF only: feeder groups not final yet (unplayed or "skor menyusul") — teams in this slot may still change */
+  pendingGroups?: string[];
     completedDate?: string;
     completedAt?: string;
   }
@@ -415,15 +419,8 @@ export function evaluateTournamentAttendance(params: {
   ): boolean => {
     if (node.status === "live" || node.status === "completed") return true;
 
-    if (roundKey === "quarterfinals") {
-      if (idx === 0 || idx === 2) {
-        return isGroupLetterCompleted(cat, "A") && isGroupLetterCompleted(cat, "B");
-      }
-      if (idx === 1 || idx === 3) {
-        return isGroupLetterCompleted(cat, "C") && isGroupLetterCompleted(cat, "D");
-      }
-      return false;
-    }
+    // QF: always shown once the bracket has real names; unfinished feeder groups are flagged via qfPendingGroups
+    if (roundKey === "quarterfinals") return idx >= 0 && idx <= 3;
 
     if (roundKey === "semifinals") {
       if (!bracket.quarterfinals || bracket.quarterfinals.length === 0) {
@@ -439,6 +436,11 @@ export function evaluateTournamentAttendance(params: {
       bracket.semifinals.every((sf) => sf.status === "completed")
     );
   };
+
+  const qfPendingGroups = (cat: CategoryKey, idx: number): string[] =>
+    (idx === 0 || idx === 2 ? (["A", "B"] as const) : (["C", "D"] as const)).filter(
+      (l) => !isGroupLetterCompleted(cat, l)
+    );
 
   const addPlayoffNode = (
     cat: CategoryKey,
@@ -490,6 +492,8 @@ export function evaluateTournamentAttendance(params: {
       predictedPlayAt: node.predictedPlayAt,
       updatedAt: node.updated_at,
       scheduledTable: node.status === "upcoming" ? node.tableNumber : undefined,
+      pendingGroups:
+        roundKey === "quarterfinals" && node.status === "upcoming" ? qfPendingGroups(cat, idx) : undefined,
       completedDate: node.completedDate,
       completedAt: node.completedAt,
     });
@@ -619,6 +623,7 @@ export function evaluateTournamentAttendance(params: {
       sessionNumber: m.sessionNumber,
       updatedAt: m.updatedAt,
       scheduledTable: m.scheduledTable,
+      pendingGroups: m.pendingGroups?.length ? m.pendingGroups : undefined,
       requiredCount,
       presentCount,
       missingPlayers,
