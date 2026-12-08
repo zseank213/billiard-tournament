@@ -47,8 +47,9 @@ export const TOURNAMENT_MATCH_DAYS: {
   { dayNumber: 2, dateISO: "2026-12-04", dayLabel: "Hari 2 • Jumat, 4 Des 2026", shortDayLabel: "Jumat, 4 Des" },
   { dayNumber: 3, dateISO: "2026-12-05", dayLabel: "Hari 3 • Sabtu, 5 Des 2026", shortDayLabel: "Sabtu, 5 Des", isSaturday: true },
   { dayNumber: 4, dateISO: "2026-12-07", dayLabel: "Hari 4 • Senin, 7 Des 2026", shortDayLabel: "Senin, 7 Des" },
-  { dayNumber: 5, dateISO: "2026-12-08", dayLabel: "Hari 5 (QF & SF) • Selasa, 8 Des 2026", shortDayLabel: "Selasa, 8 Des" },
-  { dayNumber: 6, dateISO: "2026-12-12", dayLabel: "Hari 6 (Final Day) • Sabtu, 12 Des 2026", shortDayLabel: "Sabtu, 12 Des", isSaturday: true },
+  { dayNumber: 5, dateISO: "2026-12-08", dayLabel: "Hari 5 (Perempat Final) • Selasa, 8 Des 2026", shortDayLabel: "Selasa, 8 Des" },
+  { dayNumber: 6, dateISO: "2026-12-09", dayLabel: "Hari 6 (Semifinal) • Rabu, 9 Des 2026", shortDayLabel: "Rabu, 9 Des" },
+  { dayNumber: 7, dateISO: "2026-12-10", dayLabel: "Hari 7 (Final Day) • Kamis, 10 Des 2026", shortDayLabel: "Kamis, 10 Des" },
 ];
 
 // Senin - Jumat: 8 sessions of 15 minutes each (18.00 - 20.00 WIB)
@@ -414,56 +415,66 @@ export function applyPlayoffSchedulePredictions(
   };
 
   // =========================================================================
-  // HARI 5 — SELASA, 8 DES 2026 (18.00 – 20.00 WIB):
-  //   - 18.00 – 18.30 WIB: Quarterfinal Ganda 1–4 (Meja 1–4, 30 mnt, Race to 2) + Semifinal Single Putri 1 (Meja 5, 30 mnt, Race to 2)
-  //   - 18.30 – 19.00 WIB: Quarterfinal Single Putra 1–4 (Meja 1–4, 30 mnt, Race to 2) + Semifinal Single Putri 2 (Meja 5, 30 mnt, Race to 2)
-  //   - 19.00 – 19.30 WIB: Semifinal Ganda 1–2 (Meja 1–2) & Semifinal Single Putra 1–2 (Meja 3–4) (30 mnt, Race to 2)
+  // HARI 5 — SELASA, 8 DES 2026 (18.00 – 20.00 WIB): PEREMPAT FINAL (8 BESAR) SAJA
+  //   Aturan: 15 menit/game → Maksimal 45 menit untuk mencari 2 kemenangan (Race to 2)
+  //   - 18.00 – 18.45 WIB: Quarterfinal Ganda 1–4 (Meja 1–4)
+  //   - 18.45 – 19.30 WIB: Quarterfinal Single Putra 1–4 (Meja 1–4)
   // =========================================================================
   const TUE_DATE = "2026-12-08";
-  const TUE_DAY = "Hari 5 (QF & SF) • Selasa, 8 Des 2026";
+  const TUE_DAY = "Hari 5 (Perempat Final) • Selasa, 8 Des 2026";
   const TUE_SHORT = "Selasa, 8 Des";
 
   if (cloned["ganda-putra"]?.quarterfinals) {
     cloned["ganda-putra"].quarterfinals.forEach((qf, idx) => {
-      setSlot(qf, idx + 1, TUE_DATE, TUE_DAY, TUE_SHORT, "18.00 – 18.30 WIB", "18:00");
+      setSlot(qf, idx + 1, TUE_DATE, TUE_DAY, TUE_SHORT, "18.00 – 18.45 WIB", "18:00");
     });
   }
 
   if (cloned["single-putra"]?.quarterfinals) {
     cloned["single-putra"].quarterfinals.forEach((qf, idx) => {
-      setSlot(qf, idx + 1, TUE_DATE, TUE_DAY, TUE_SHORT, "18.30 – 19.00 WIB", "18:30");
+      setSlot(qf, idx + 1, TUE_DATE, TUE_DAY, TUE_SHORT, "18.45 – 19.30 WIB", "18:45");
     });
   }
 
   // =========================================================================
-  // HARI 6 (FINAL DAY) — SABTU, 12 DES 2026 (17.00 – 19.00 WIB):
-  //   - 17.00 – 17.30 WIB: Perebutan Juara 3 / Bronze Match (Meja 1 Ganda, Meja 2 Single Putra, Meja 3 Single Putri)
-  //   - 17.30 – 18.00 WIB: Grand Final Kejuaraan Serentak (Meja 1 Ganda, Meja 2 Single Putra, Meja 3 Single Putri — Race to 3)
-  //   - 18.00 – 19.00 WIB: Penutupan, Penyerahan Piala & Hadiah!
+  // HARI 6 — RABU, 9 DES 2026 (18.00 – 20.00 WIB): SEMIFINAL (4 BESAR)
+  //   Aturan: 15 menit/game → Maksimal 45 menit untuk mencari 2 kemenangan (Race to 2)
+  //   - 18.00 – 18.45 WIB: Ganda SF 1–2 (Meja 1–2), Single Putra SF 1–2 (Meja 3–4), Single Putri SF 1 (Meja 5)
+  //   - 18.45 – 19.30 WIB: Single Putri SF 2 (Meja 5)
   // =========================================================================
-  const SAT_DATE = "2026-12-12";
-  const SAT_DAY = "Hari 6 (Final Day) • Sabtu, 12 Des 2026";
-  const SAT_SHORT = "Sabtu, 12 Des";
+  const WED_DATE = "2026-12-09";
+  const WED_DAY = "Hari 6 (Semifinal) • Rabu, 9 Des 2026";
+  const WED_SHORT = "Rabu, 9 Des";
+
+  // =========================================================================
+  // HARI 7 (FINAL DAY) — KAMIS, 10 DES 2026 (18.00 – 20.00 WIB):
+  //   - 18.00 – 18.45 WIB: Perebutan Juara 3 / Bronze Match (Meja 1 Ganda, Meja 2 Single Putra, Meja 3 Single Putri — Race to 2, maks 45 mnt)
+  //   - 18.45 – 19.45 WIB: Grand Final Kejuaraan Serentak (Meja 1 Ganda, Meja 2 Single Putra, Meja 3 Single Putri — Race to 3)
+  //   - 19.45 – 20.00 WIB: Penutupan, Penyerahan Piala & Hadiah!
+  // =========================================================================
+  const THU_DATE = "2026-12-10";
+  const THU_DAY = "Hari 7 (Final Day) • Kamis, 10 Des 2026";
+  const THU_SHORT = "Kamis, 10 Des";
 
   if (cloned["ganda-putra"]) {
-    setSlot(cloned["ganda-putra"].semifinals?.[0], 1, TUE_DATE, TUE_DAY, TUE_SHORT, "19.00 – 19.30 WIB", "19:00");
-    setSlot(cloned["ganda-putra"].semifinals?.[1], 2, TUE_DATE, TUE_DAY, TUE_SHORT, "19.00 – 19.30 WIB", "19:00");
-    setSlot(cloned["ganda-putra"].bronzeMatch, 1, SAT_DATE, SAT_DAY, SAT_SHORT, "17.00 – 17.30 WIB", "17:00");
-    setSlot(cloned["ganda-putra"].grandFinal, 1, SAT_DATE, SAT_DAY, SAT_SHORT, "17.30 – 18.00 WIB", "17:30");
+    setSlot(cloned["ganda-putra"].semifinals?.[0], 1, WED_DATE, WED_DAY, WED_SHORT, "18.00 – 18.45 WIB", "18:00");
+    setSlot(cloned["ganda-putra"].semifinals?.[1], 2, WED_DATE, WED_DAY, WED_SHORT, "18.00 – 18.45 WIB", "18:00");
+    setSlot(cloned["ganda-putra"].bronzeMatch, 1, THU_DATE, THU_DAY, THU_SHORT, "18.00 – 18.45 WIB", "18:00");
+    setSlot(cloned["ganda-putra"].grandFinal, 1, THU_DATE, THU_DAY, THU_SHORT, "18.45 – 19.45 WIB", "18:45");
   }
 
   if (cloned["single-putra"]) {
-    setSlot(cloned["single-putra"].semifinals?.[0], 3, TUE_DATE, TUE_DAY, TUE_SHORT, "19.00 – 19.30 WIB", "19:00");
-    setSlot(cloned["single-putra"].semifinals?.[1], 4, TUE_DATE, TUE_DAY, TUE_SHORT, "19.00 – 19.30 WIB", "19:00");
-    setSlot(cloned["single-putra"].bronzeMatch, 2, SAT_DATE, SAT_DAY, SAT_SHORT, "17.00 – 17.30 WIB", "17:00");
-    setSlot(cloned["single-putra"].grandFinal, 2, SAT_DATE, SAT_DAY, SAT_SHORT, "17.30 – 18.00 WIB", "17:30");
+    setSlot(cloned["single-putra"].semifinals?.[0], 3, WED_DATE, WED_DAY, WED_SHORT, "18.00 – 18.45 WIB", "18:00");
+    setSlot(cloned["single-putra"].semifinals?.[1], 4, WED_DATE, WED_DAY, WED_SHORT, "18.00 – 18.45 WIB", "18:00");
+    setSlot(cloned["single-putra"].bronzeMatch, 2, THU_DATE, THU_DAY, THU_SHORT, "18.00 – 18.45 WIB", "18:00");
+    setSlot(cloned["single-putra"].grandFinal, 2, THU_DATE, THU_DAY, THU_SHORT, "18.45 – 19.45 WIB", "18:45");
   }
 
   if (cloned["single-putri"]) {
-    setSlot(cloned["single-putri"].semifinals?.[0], 5, TUE_DATE, TUE_DAY, TUE_SHORT, "18.00 – 18.30 WIB", "18:00");
-    setSlot(cloned["single-putri"].semifinals?.[1], 5, TUE_DATE, TUE_DAY, TUE_SHORT, "18.30 – 19.00 WIB", "18:30");
-    setSlot(cloned["single-putri"].bronzeMatch, 3, SAT_DATE, SAT_DAY, SAT_SHORT, "17.00 – 17.30 WIB", "17:00");
-    setSlot(cloned["single-putri"].grandFinal, 3, SAT_DATE, SAT_DAY, SAT_SHORT, "17.30 – 18.00 WIB", "17:30");
+    setSlot(cloned["single-putri"].semifinals?.[0], 5, WED_DATE, WED_DAY, WED_SHORT, "18.00 – 18.45 WIB", "18:00");
+    setSlot(cloned["single-putri"].semifinals?.[1], 5, WED_DATE, WED_DAY, WED_SHORT, "18.45 – 19.30 WIB", "18:45");
+    setSlot(cloned["single-putri"].bronzeMatch, 3, THU_DATE, THU_DAY, THU_SHORT, "18.00 – 18.45 WIB", "18:00");
+    setSlot(cloned["single-putri"].grandFinal, 3, THU_DATE, THU_DAY, THU_SHORT, "18.45 – 19.45 WIB", "18:45");
   }
 
   return cloned;

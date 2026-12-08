@@ -105,7 +105,7 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
     {
       number: "05",
       title: "Format Waktu & Poin Babak Gugur (Playoffs)",
-      desc: "1/4 Final (8 Besar): maksimal 30 menit, cari 2 kemenangan (Race to 2). Semifinal (4 Besar) & Perebutan Juara 3: maksimal 30 menit, cari 2 kemenangan (Race to 2). Grand Final: maksimal 30 menit, cari 3 kemenangan (Race to 3).",
+      desc: "1/4 Final (8 Besar), Semifinal (4 Besar) & Perebutan Juara 3: 15 menit per game, maksimal 45 menit untuk mencari 2 kemenangan (Race to 2). Grand Final: 15 menit per game, mencari 3 kemenangan (Race to 3).",
     },
     {
       number: "06",
@@ -374,7 +374,7 @@ export const RegulationView: React.FC<RegulationViewProps> = ({
                   <span className="block mt-1 space-y-0.5 text-slate-600 pl-2">
                     • Menggunakan bola 8 standar WPA, break bergantian atau ditentukan melalui lag.<br />
                     • <strong>Babak Grup:</strong> Max <strong>15 menit</strong>; jika waktu habis, dihitung dari yang memasukkan bola paling banyak. Khusus <strong>Single Putri</strong> menggunakan <strong>2 Grup</strong> (top 2 langsung ke Semifinal). Jika skor posisi 2 &amp; 3 sama, dilakukan <strong>tanding ulang</strong> dengan waktu dipercepat.<br />
-                    • <strong>Babak Gugur:</strong> 1/4 Final max <strong>30 menit</strong> (cari <strong>2 kemenangan / Race to 2</strong>), Semifinal max <strong>30 menit</strong> (cari <strong>2 kemenangan</strong>), Grand Final max <strong>30 menit</strong> (cari <strong>3 kemenangan</strong>).<br />
+                    • <strong>Babak Gugur:</strong> 1/4 Final (Selasa, 8 Des), Semifinal (Rabu, 9 Des) &amp; Juara 3 (Kamis, 10 Des) menggunakan batas <strong>15 menit/game (max 45 menit)</strong> untuk mencari <strong>2 kemenangan (Race to 2)</strong>; Grand Final (Kamis, 10 Des) mencari <strong>3 kemenangan (Race to 3)</strong>.<br />
                     • <strong>Tidak Ada Max Foul:</strong> Tidak diberlakukan batas maksimal foul.
                   </span>
                 </span>

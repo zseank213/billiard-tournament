@@ -1905,7 +1905,7 @@ export const LiveReportDashboard: React.FC = () => {
               <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
                 <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
                 <h4 className="font-black text-xs sm:text-sm uppercase tracking-wider text-slate-900">
-                  1. Perempat Final (8 Besar — Race to {currentPlayoffBracket.quarterfinals[0]?.raceTo || 2} • Max 30 Menit)
+                  1. Perempat Final (8 Besar — Race to {currentPlayoffBracket.quarterfinals[0]?.raceTo || 2} • 15 Mnt/Game, Max 45 Menit)
                 </h4>
               </div>
 
@@ -2001,7 +2001,7 @@ export const LiveReportDashboard: React.FC = () => {
             <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
               <span className="w-2.5 h-2.5 rounded-full bg-red-600" />
               <h4 className="font-black text-xs sm:text-sm uppercase tracking-wider text-slate-900">
-                {isTwoGroupPlayoff ? "1." : "2."} Semifinal (4 Besar — Race to {currentPlayoffBracket.semifinals[0]?.raceTo || 2} • Max 30 Menit)
+                {isTwoGroupPlayoff ? "1." : "2."} Semifinal (4 Besar — Race to {currentPlayoffBracket.semifinals[0]?.raceTo || 2} • 15 Mnt/Game, Max 45 Menit)
               </h4>
             </div>
 
