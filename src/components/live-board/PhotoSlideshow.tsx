@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import NextImage, { getImageProps } from "next/image";
 
 const FOLDER_URL = "https://drive.google.com/drive/folders/1VXOY26pKW2WLvpjMpOB0qOdFwTXX1VIM?usp=drive_link";
 const TILES = 6; // 2 x 3 grid
@@ -8,7 +9,14 @@ const TILE_SWAP_MS = 4000; // one tile changes photo every 4s
 const SPOTLIGHT_EVERY_MS = 30000; // a photo goes full screen every 30s…
 const SPOTLIGHT_MS = 7000; // …for 7s
 
-const photoUrl = (id: string, w: number) => `https://drive.google.com/thumbnail?id=${id}&sz=w${w}`;
+// =sN caps the longest side at N px; Google resizes + converts (HEIC -> JPEG) server-side.
+// Direct lh3 URL (not drive.google.com/thumbnail): that one is an uncacheable 302 hop, this is cached 1 day.
+const photoUrl = (id: string, size: number) => `https://lh3.googleusercontent.com/d/${id}=s${size}`;
+
+// Sizes over-provision ~2x the on-screen box so photos stay sharp on the projector.
+const QUALITY = 90;
+const TILE = { size: 1000, sizes: "(min-width: 1280px) 25vw, 100vw" };
+const SPOT = { size: 2048, sizes: "100vw" };
 
 type Pending = { id: string; img: HTMLImageElement };
 
@@ -21,10 +29,16 @@ export const PhotoSlideshow: React.FC = () => {
 
   const nextId = () => ids.current[cursor.current++ % ids.current.length];
   // Start downloading the next photo in the background so it's cached before it's shown.
-  const preload = (w: number): Pending => {
+  // Uses the same srcset/sizes next/image will render, so the browser picks the same (now cached) file.
+  const preload = ({ size, sizes }: typeof TILE): Pending => {
     const id = nextId();
+    const { props } = getImageProps({ src: photoUrl(id, size), alt: "", fill: true, sizes, quality: QUALITY });
     const img = new Image();
-    img.src = photoUrl(id, w);
+    if (props.srcSet) {
+      img.sizes = sizes;
+      img.srcset = props.srcSet;
+    }
+    img.src = props.src;
     return { id, img };
   };
   const isLoaded = (p: Pending) => p.img.complete && p.img.naturalWidth > 0;
@@ -51,26 +65,26 @@ export const PhotoSlideshow: React.FC = () => {
   useEffect(() => {
     if (!ready) return;
     let slot = 0;
-    let nextTile = preload(600);
-    let nextSpot = preload(1920);
+    let nextTile = preload(TILE);
+    let nextSpot = preload(SPOT);
     let hide: ReturnType<typeof setTimeout>;
 
     const swap = setInterval(() => {
-      if (isBroken(nextTile)) nextTile = preload(600);
+      if (isBroken(nextTile)) nextTile = preload(TILE);
       if (!isLoaded(nextTile)) return; // still downloading: skip this tick
       const i = slot++ % TILES;
       const id = nextTile.id;
       setTiles((t) => t.map((x, j) => (j === i ? id : x)));
-      nextTile = preload(600);
+      nextTile = preload(TILE);
     }, TILE_SWAP_MS);
 
     const spot = setInterval(() => {
-      if (isBroken(nextSpot)) nextSpot = preload(1920);
+      if (isBroken(nextSpot)) nextSpot = preload(SPOT);
       if (!isLoaded(nextSpot)) return; // not cached yet: try again next round
       setSpotlight(nextSpot.id);
       hide = setTimeout(() => {
         setSpotlight(null);
-        nextSpot = preload(1920);
+        nextSpot = preload(SPOT);
       }, SPOTLIGHT_MS);
     }, SPOTLIGHT_EVERY_MS);
 
@@ -92,14 +106,19 @@ export const PhotoSlideshow: React.FC = () => {
         {tiles.length ? (
           <div className="flex-1 min-h-0 grid grid-cols-2 auto-rows-fr gap-1 p-1 pt-0">
             {tiles.map((id, i) => (
-              // eslint-disable-next-line @next/next/no-img-element -- Drive thumbnails
-              <img
-                key={`${i}-${id}`}
-                src={photoUrl(id, 600)}
-                alt="Foto turnamen"
-                className="w-full h-full min-h-0 object-cover rounded-md bg-stone-800"
-                onError={() => setTiles((t) => t.map((x, j) => (j === i ? nextId() : x)))}
-              />
+              <div key={i} className="relative min-h-0 rounded-md overflow-hidden bg-stone-800">
+                <NextImage
+                  key={id}
+                  src={photoUrl(id, TILE.size)}
+                  alt="Foto turnamen"
+                  fill
+                  sizes={TILE.sizes}
+                  quality={QUALITY}
+                  preload
+                  className="object-cover"
+                  onError={() => setTiles((t) => t.map((x, j) => (j === i ? nextId() : x)))}
+                />
+              </div>
             ))}
           </div>
         ) : (
@@ -114,8 +133,7 @@ export const PhotoSlideshow: React.FC = () => {
         }`}
       >
         {spotlight && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={photoUrl(spotlight, 1920)} alt="Foto turnamen" className="max-w-full max-h-full object-contain" />
+          <NextImage src={photoUrl(spotlight, SPOT.size)} alt="Foto turnamen" fill sizes={SPOT.sizes} quality={QUALITY} preload className="object-contain" />
         )}
       </div>
 
