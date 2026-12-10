@@ -11,6 +11,12 @@ const SPOTLIGHT_MS = 7000; // …for 7s
 
 // =sN caps the longest side at N px; Google resizes + converts (HEIC -> JPEG) server-side.
 // Direct lh3 URL (not drive.google.com/thumbnail): that one is an uncacheable 302 hop, this is cached 1 day.
+// Big enough for a projector: 37 modules (incl. quiet zone) at ~176px ≈ 4.8px per module.
+const QrCode: React.FC = () => (
+  // eslint-disable-next-line @next/next/no-img-element -- static SVG
+  <img src="/gallery-qr.svg" alt="QR folder foto Google Drive" className="w-44 h-44 shrink-0 bg-white" />
+);
+
 const photoUrl = (id: string, size: number) => `https://lh3.googleusercontent.com/d/${id}=s${size}`;
 
 // Sizes over-provision ~2x the on-screen box so photos stay sharp on the projector.
@@ -124,6 +130,12 @@ export const PhotoSlideshow: React.FC = () => {
         ) : (
           <p className="flex-1 flex items-center justify-center text-sm text-stone-400">Memuat foto…</p>
         )}
+        <a href={FOLDER_URL} target="_blank" rel="noreferrer" className="shrink-0 m-1 mt-0 flex items-center gap-3 bg-white rounded-md">
+          <QrCode />
+          <span className="text-base font-bold text-stone-800 leading-snug pr-3">
+            Scan untuk lihat &amp; unduh semua foto
+          </span>
+        </a>
       </div>
 
       {/* Full-screen spotlight */}
@@ -135,19 +147,10 @@ export const PhotoSlideshow: React.FC = () => {
         {spotlight && (
           <NextImage src={photoUrl(spotlight, SPOT.size)} alt="Foto turnamen" fill sizes={SPOT.sizes} quality={QUALITY} preload className="object-contain" />
         )}
+        <div className="absolute bottom-4 left-4 rounded-lg overflow-hidden shadow-lg">
+          <QrCode />
+        </div>
       </div>
-
-      {/* QR pinned bottom-left, above the spotlight */}
-      <a
-        href={FOLDER_URL}
-        target="_blank"
-        rel="noreferrer"
-        className="fixed bottom-4 left-4 z-[60] bg-white rounded-xl p-2 shadow-lg flex flex-col items-center"
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/gallery-qr.svg" alt="QR folder foto Google Drive" className="w-28 h-28" />
-        <span className="text-[11px] font-bold text-stone-700 mt-1">Scan foto lengkap</span>
-      </a>
     </>
   );
 };

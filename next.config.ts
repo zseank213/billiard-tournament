@@ -19,6 +19,11 @@ const nextConfig: NextConfig = {
     remotePatterns: [new URL("https://lh3.googleusercontent.com/d/**")],
     qualities: [75, 90],
   },
+  // Short link for the projector QR (uppercase too: the QR encodes /FOTO, which keeps it small).
+  async redirects() {
+    const gallery = "https://drive.google.com/drive/folders/1VXOY26pKW2WLvpjMpOB0qOdFwTXX1VIM";
+    return ["/foto", "/FOTO"].map((source) => ({ source, destination: gallery, permanent: false }));
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
