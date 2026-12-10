@@ -284,8 +284,7 @@ export const LiveBoardView: React.FC<{ mode?: LiveBoardMode }> = ({ mode = "grou
   };
 
   const visibleCallQueue = callQueue.slice(0, 10);
-  // Playoff board: give the bracket the full width while nobody is waiting to be called.
-  const showCallQueue = !isPlayoffMode || visibleCallQueue.length > 0;
+  const showCallQueue = !isPlayoffMode; // playoff board shows the photo gallery instead
 
   return (
     <div className="fixed inset-0 z-[60] bg-[#faf8f5] text-[#141414] flex flex-col overflow-y-auto xl:overflow-hidden selection:bg-[#d91b24] selection:text-white">
